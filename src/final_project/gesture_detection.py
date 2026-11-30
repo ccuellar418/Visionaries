@@ -17,6 +17,9 @@ class FrameGestureResult:
     rect: tuple | None = None
     # True while a pinch is being activated
     pinch: bool = False
+    # True while a thumbs up / thumbs down is being held
+    thumbs_up: bool = False
+    thumbs_down: bool = False
 
 #This is used for gesture detection
 class FrameGestureDetector:
@@ -26,13 +29,17 @@ class FrameGestureDetector:
         pinch_px=25,       # same idea, for thumb-to-index on one hand
         lock_frames=10,     # frames the frame gesture must be held before confirming
         pinch_frames=5,    # frames a pinch must be held before confirming
+        thumb_frames=8,    # frames a thumbs up/down must be held before confirming
         smoothing=0.5,     #mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
     ):
         self.touch_px = touch_px
         self.pinch_px = pinch_px
         self.lock_frames = lock_frames
         self.pinch_frames = pinch_frames
-        self.smoothing = smoothing 
+        self.thumb_frames = thumb_frames
+        self.smoothing = smoothing
+        self.thumbs_up_count = 0
+        self.thumbs_down_count = 0
         self.idle_state()
 
     def idle_state(self):
@@ -82,9 +89,33 @@ class FrameGestureDetector:
             self.pinch_count = 0
         return self.pinch_count >= self.pinch_frames
 
+    def confirm_thumbs_up(self, prediction):
+        """
+        Thumbs up detection only. Returns True once any visible hand has been
+        recognized as "Thumb_Up" by the gesture model for thumb_frames consecutive frames.
+        """
+        if _has_gesture(prediction, "Thumb_Up"):
+            self.thumbs_up_count += 1
+        else:
+            self.thumbs_up_count = 0
+        return self.thumbs_up_count >= self.thumb_frames
+
+    def confirm_thumbs_down(self, prediction):
+        """
+        Thumbs down detection only. Returns True once any visible hand has been
+        recognized as "Thumb_Down" by the gesture model for thumb_frames consecutive frames.
+        """
+        if _has_gesture(prediction, "Thumb_Down"):
+            self.thumbs_down_count += 1
+        else:
+            self.thumbs_down_count = 0
+        return self.thumbs_down_count >= self.thumb_frames
+
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
         pinch = False
+        thumbs_up = self.confirm_thumbs_up(prediction)
+        thumbs_down = self.confirm_thumbs_down(prediction)
         if not self.locked:
             self.locked = self.confirm_rectangle(prediction, frame_shape)
         elif not self.frozen:
@@ -113,7 +144,7 @@ class FrameGestureDetector:
         else:
             rect = None
         
-        return FrameGestureResult(state, rect, pinch)
+        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down)
 
     def _update_rect(self, a, b):
         web_a = _midpoint(a[THUMB_NEAR_WEB], a[INDEX_NEAR_WEB])
@@ -148,6 +179,13 @@ def _hands_in_pixels(prediction, frame_shape):
         points = [(landmark.x * w, landmark.y * h) for landmark in hand]
         hands.append(points)
     return hands  
+
+def _has_gesture(prediction, name):
+    """True if any visible hand's top gesture from the model is `name` (e.g. "Thumb_Up")."""
+    for gestures in prediction.gestures:
+        if gestures and gestures[0].category_name == name:
+            return True
+    return False
 
 def _midpoint(p, q):
     return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)          

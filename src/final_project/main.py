@@ -3,7 +3,7 @@ import mediapipe as mp
 import sys
 import time
 
-from editing import apply_filter, rectangle_mask
+from editing import apply_filter, rectangle_mask, thumbs_down_action, thumbs_up_action
 from gesture_detection import FrameGestureDetector, draw_rectangle
 from handlers import handle_mediapipe_predictions
 from models import gesture_recognizer
@@ -41,7 +41,7 @@ def main():
             # see: https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer#task_output
             prediction = gesture_recognizer.recognize_for_video(mp_image, timestamp_ms)
 
-            # detect the two-handed frame gesture and the pinch
+            # detect the two-handed frame gesture, the pinch, and thumbs up/down
             gesture_result = frame_gesture.update(prediction, frame.shape)
 
             # apply the filter inside the rectangle once it's locked
@@ -59,6 +59,12 @@ def main():
             else:
                 state_label = gesture_result.state            
             cv2.putText(frame, state_label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
+
+            # run the thumbs up / thumbs down actions while the gesture is held
+            if gesture_result.thumbs_up:
+                frame = thumbs_up_action(frame)
+            elif gesture_result.thumbs_down:
+                frame = thumbs_down_action(frame)
             cv2.imshow("Gesture Recognition", frame)
 
             # press q to quit
