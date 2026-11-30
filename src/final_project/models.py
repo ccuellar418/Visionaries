@@ -1,7 +1,16 @@
 import mediapipe as mp
+import numpy as np
+import pandas as pd
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from pathlib import Path
+
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.svm import SVC
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import train_test_split, GridSearchCV, cross_validate, StratifiedKFold
+from sklearn.dummy import DummyClassifier
+from sklearn.metrics import accuracy_score, f1_score, recall_score
 
 # max number of hands to detect
 MAX_NUM_HANDS = 2
@@ -19,3 +28,29 @@ gesture_recognizer = vision.GestureRecognizer.create_from_options(vision.Gesture
     min_hand_presence_confidence=MIN_CONFIDENCE,
     min_tracking_confidence=MIN_CONFIDENCE,
 ))
+
+if __name__ == "__main__":
+    df = pd.read_csv("../../data/gesture_data.csv")
+    print(f"{len(df):,} frames")
+
+    X = df.loc[:, "WRIST_x":"PINKY_TIP_z"]
+    y = df["Gesture"]
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
+    tree_grid = GridSearchCV(DecisionTreeClassifier(), param_grid={
+        "criterion": ['gini', 'entropy', 'log_loss'],
+        "max_depth": [None, 2, 4, 8]
+    }).fit(X_train, y_train)
+
+    knn_grid = GridSearchCV(KNeighborsClassifier(), param_grid={
+        "n_neighbors": range(2, 100),
+        "weights": ["uniform", "distance"]
+    }).fit(X_train, y_train)
+
+    print(f"Tree accuracy: {accuracy_score(y_test, tree_grid.predict(X_test))}")
+    print(f"Tree recall: {recall_score(y_test, tree_grid.predict(X_test), average="micro")}")
+    print(pd.crosstab(y_test, tree_grid.predict(X_test)))
+
+    print(f"KNN accuracy: {accuracy_score(y_test, knn_grid.predict(X_test))}")
+    print(f"KNN recall: {recall_score(y_test, knn_grid.predict(X_test), average="micro")}")
+    print(pd.crosstab(y_test, knn_grid.predict(X_test)))

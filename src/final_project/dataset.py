@@ -42,22 +42,26 @@ def _build_csv(prediction, gesture_name):
 
 def main():
     arg_parser = argparse.ArgumentParser(description="Custom landmark dataset creation script")
-    arg_parser.add_argument("-g", "--gesture_name", help="The name of the gesture in the video", required=True)
-    arg_parser.add_argument("-v", "--video_path", help="The absolute video path", required=True)
+    arg_parser.add_argument("-g", "--gesture_name", help="The name of the gestures in the directory", required=True)
+    arg_parser.add_argument("-p", "--path", help="The absolute path of the gesture directory to be processed", required=True)
 
     args  = arg_parser.parse_args()
     start = time.monotonic()
     observations = []
 
+    # list of files in the target directory
+    files = [f for f in Path(args.path).iterdir() if f.is_file() and f.suffix in [".mov", ".mp4"]]
+
     with gesture_recognizer:
-        for i, frame in enumerate(iio.imiter(args.video_path)):
-            print(f"Processing frame {i}", end="\r")
-            frame        = cv2.flip(frame, 1)
-            mp_image     = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-            timestamp_ms = int((time.monotonic() - start) * 1000)
-            prediction   = gesture_recognizer.recognize_for_video(mp_image, timestamp_ms)
-            # add each row (observation) to the final list
-            observations.extend(_build_csv(prediction, args.gesture_name))
+        for i, file in enumerate(files):
+            for j, frame in enumerate(iio.imiter(file.absolute())):
+                print(f"({i+1}/{len(files)+1}) Processing frame {j}", end="\r")
+                frame        = cv2.flip(frame, 1)
+                mp_image     = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                timestamp_ms = int((time.monotonic() - start) * 1000)
+                prediction   = gesture_recognizer.recognize_for_video(mp_image, timestamp_ms)
+                # add each row (observation) to the final list
+                observations.extend(_build_csv(prediction, args.gesture_name))
 
     # create dataset file if it doesn't exist and write the header
     if not DATASET_PATH.exists():

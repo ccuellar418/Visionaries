@@ -6,7 +6,7 @@ import time
 from editing import apply_filter, rectangle_mask
 from gesture_detection import FrameGestureDetector, draw_rectangle
 from handlers import handle_mediapipe_predictions
-from models import gesture_recognizer
+from models import gesture_recognizer, custom_gesture_recognizer
 
 def main():
     cap = cv2.VideoCapture(0)
