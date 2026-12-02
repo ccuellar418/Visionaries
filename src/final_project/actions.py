@@ -1,9 +1,13 @@
 import cv2
+import filters
 
 from editing import apply_filter, rectangle_mask
 
+# default filter to use
+current_filter = filters.vignette
 
 def run_actions(frame, gesture_result):
+    global current_filter
 
     # Run every action for the gestures detected this frame, in draw order.
     # Call once per frame with the FrameGestureResult from FrameGestureDetector.update().
@@ -12,6 +16,20 @@ def run_actions(frame, gesture_result):
     frame = filter_rectangle(frame, gesture_result)
     draw_rectangle(frame, gesture_result)
     draw_state_label(frame, gesture_result)
+
+    # change filter depending on finger
+    if gesture_result.numeric and gesture_result.state == "frozen":
+        gesture = gesture_result.numeric_gesture_name
+        if gesture == "one":
+            current_filter = filters.vignette
+        elif gesture in ["two_up", "peace"]:
+            current_filter = filters.thermal
+        elif gesture == "three":
+            current_filter = filters.chrome
+        elif gesture == "four":
+            current_filter = filters.pixelate
+        elif gesture == "palm":
+            current_filter = filters.inferno
 
     # run the thumbs up / thumbs down actions while the gesture is held
     if gesture_result.thumbs_up:
@@ -30,7 +48,7 @@ def filter_rectangle(frame, gesture_result):
     if gesture_result.rect is None:
         return frame
     mask = rectangle_mask(frame, *gesture_result.rect)
-    return apply_filter(frame, mask, cv2.bitwise_not)
+    return apply_filter(frame, mask, current_filter)
 
 
 def draw_rectangle(frame, gesture_result):
