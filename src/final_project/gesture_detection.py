@@ -1,6 +1,5 @@
 import math
 from dataclasses import dataclass
-import cv2
 
 # MediaPipe hand landmark indices
 # see: https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker
@@ -188,12 +187,4 @@ def _has_gesture(prediction, name):
     return False
 
 def _midpoint(p, q):
-    return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)          
-
-def draw_rectangle(frame, result):
-    """Draw the rectangle outline once it's locked."""
-    if result.rect is None:
-        return frame
-    x1, y1, x2, y2 = result.rect
-    cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 5)
-    return frame
+    return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)

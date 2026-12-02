@@ -1,4 +1,3 @@
-import cv2
 import numpy as np
 
 #function to apply rectangular mask using coordinate of top corner of rectangle and bottom corner
@@ -27,13 +26,3 @@ def apply_filter(frame, mask, filter_func):
     
     output[selected] = filtered[selected]
     return output
-
-#TODO placeholder: action to run on thumbs up, just shows it was detected for now
-def thumbs_up_action(frame):
-    cv2.putText(frame, "THUMBS UP", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
-    return frame
-
-#TODO placeholder: action to run on thumbs down, just shows it was detected for now
-def thumbs_down_action(frame):
-    cv2.putText(frame, "THUMBS DOWN", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
-    return frame

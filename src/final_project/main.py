@@ -3,8 +3,8 @@ import mediapipe as mp
 import sys
 import time
 
-from editing import apply_filter, rectangle_mask, thumbs_down_action, thumbs_up_action
-from gesture_detection import FrameGestureDetector, draw_rectangle
+from actions import run_actions
+from gesture_detection import FrameGestureDetector
 from handlers import handle_mediapipe_predictions
 from models import gesture_recognizer
 
@@ -44,27 +44,11 @@ def main():
             # detect the two-handed frame gesture, the pinch, and thumbs up/down
             gesture_result = frame_gesture.update(prediction, frame.shape)
 
-            # apply the filter inside the rectangle once it's locked
-            if gesture_result.rect is not None:
-                mask = rectangle_mask(frame, *gesture_result.rect)
-                frame = apply_filter(frame, mask, cv2.bitwise_not)
-            
+            # run the actions for whatever gestures were detected (filter, rectangle, labels, thumbs)
+            frame = run_actions(frame, gesture_result)
+
             # draw hand & labels on each frame w/ the predicted results
             handle_mediapipe_predictions(frame, prediction)
-            draw_rectangle(frame, gesture_result)
-
-            # show the current gesture state in the top left corner
-            if gesture_result.pinch:
-                state_label = "freeze"
-            else:
-                state_label = gesture_result.state            
-            cv2.putText(frame, state_label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
-
-            # run the thumbs up / thumbs down actions while the gesture is held
-            if gesture_result.thumbs_up:
-                frame = thumbs_up_action(frame)
-            elif gesture_result.thumbs_down:
-                frame = thumbs_down_action(frame)
             cv2.imshow("Gesture Recognition", frame)
 
             # press q to quit
