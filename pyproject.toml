@@ -5,6 +5,7 @@ description = "MediaPipe gesture and hand tracking project"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "datasets>=5.2.0",
     "imageio>=2.38.2",
     "imageio-ffmpeg>=0.8.1",
     "mediapipe==0.10.14",
@@ -14,8 +15,17 @@ dependencies = [
     "scikit-learn>=1.9.1",
 ]
 
+[project.optional-dependencies]
+# Modern PyTorch wheels are unavailable for Intel macOS. The base project
+# remains supported there; the optional CNN stack requires another platform.
+cnn = [
+    "keras>=3; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "torch>=2.7; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
+
 [tool.uv]
 package = false
 required-environments = [
     "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "sys_platform == 'win32'",
 ]

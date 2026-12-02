@@ -224,3 +224,5 @@ __marimo__/
 
 # MediaPipe model files (downloaded automatically)
 models/
+
+dataset/
