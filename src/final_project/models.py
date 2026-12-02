@@ -1,7 +1,7 @@
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from pathlib import Path
-from hagrid_recognizer import HagridGestureRecognizer
+
 
 # max number of hands to detect
 MAX_NUM_HANDS = 2
@@ -12,6 +12,7 @@ MODEL_PATH = str(Path(__file__).resolve().parents[2] / "models" / "gesture_recog
 
 def create_gesture_recognizer(model_name="mediapipe"):
     if model_name in ("hagrid_tree", "hagrid_knn"):
+        from hagrid_recognizer import HagridGestureRecognizer
         return HagridGestureRecognizer(
             model_name, num_hands=MAX_NUM_HANDS, hand_confidence=MIN_CONFIDENCE
         )
