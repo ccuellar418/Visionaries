@@ -1,7 +1,7 @@
-import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from pathlib import Path
+from hagrid_recognizer import HagridGestureRecognizer
 
 # max number of hands to detect
 MAX_NUM_HANDS = 2
@@ -10,12 +10,19 @@ MIN_CONFIDENCE = 0.5
 # mediapipe task file location
 MODEL_PATH = str(Path(__file__).resolve().parents[2] / "models" / "gesture_recognizer.task")
 
-# main MediaPipe hand gesture recognition model
-gesture_recognizer = vision.GestureRecognizer.create_from_options(vision.GestureRecognizerOptions(
-    base_options=python.BaseOptions(model_asset_path=MODEL_PATH),
-    running_mode=vision.RunningMode.VIDEO,
-    num_hands=MAX_NUM_HANDS,
-    min_hand_detection_confidence=MIN_CONFIDENCE,
-    min_hand_presence_confidence=MIN_CONFIDENCE,
-    min_tracking_confidence=MIN_CONFIDENCE,
-))
+def create_gesture_recognizer(model_name="mediapipe"):
+    if model_name in ("hagrid_tree", "hagrid_knn"):
+        return HagridGestureRecognizer(
+            model_name, num_hands=MAX_NUM_HANDS, hand_confidence=MIN_CONFIDENCE
+        )
+    #default to mediapipe
+    else:
+        options = vision.GestureRecognizerOptions(
+            base_options=python.BaseOptions(model_asset_path=MODEL_PATH),
+            running_mode=vision.RunningMode.VIDEO,
+            num_hands=MAX_NUM_HANDS,
+            min_hand_detection_confidence=MIN_CONFIDENCE,
+            min_hand_presence_confidence=MIN_CONFIDENCE,
+            min_tracking_confidence=MIN_CONFIDENCE,
+        )
+        return vision.GestureRecognizer.create_from_options(options)
