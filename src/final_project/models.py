@@ -19,7 +19,7 @@ Processed 153735 images; wrote 140936 rows; skipped 12799 without hands.
 '''
 
 
-'''
+
 
 # max number of hands to detect
 MAX_NUM_HANDS = 2
@@ -38,7 +38,7 @@ gesture_recognizer = vision.GestureRecognizer.create_from_options(vision.Gesture
     min_hand_presence_confidence=MIN_CONFIDENCE,
     min_tracking_confidence=MIN_CONFIDENCE,
 ))
-'''
+
 if __name__ == "__main__":
     data_path = Path(__file__).resolve().parents[2] / "data" / "hagrid_data.csv"
     df = pd.read_csv(data_path)
