@@ -1,0 +1,60 @@
+import cv2
+
+from editing import apply_filter, rectangle_mask
+
+
+def run_actions(frame, gesture_result):
+
+    # Run every action for the gestures detected this frame, in draw order.
+    # Call once per frame with the FrameGestureResult from FrameGestureDetector.update().
+    # Returns the edited frame.
+
+    frame = filter_rectangle(frame, gesture_result)
+    draw_rectangle(frame, gesture_result)
+    draw_state_label(frame, gesture_result)
+
+    # run the thumbs up / thumbs down actions while the gesture is held
+    if gesture_result.thumbs_up:
+        frame = thumbs_up_action(frame)
+    elif gesture_result.thumbs_down:
+        frame = thumbs_down_action(frame)
+    return frame
+
+
+def filter_rectangle(frame, gesture_result):
+    # Apply the filter inside the rectangle once it's locked.
+    if gesture_result.rect is None:
+        return frame
+    mask = rectangle_mask(frame, *gesture_result.rect)
+    return apply_filter(frame, mask, cv2.bitwise_not)
+
+
+def draw_rectangle(frame, gesture_result):
+    # Draw the rectangle outline once it's locked.
+    if gesture_result.rect is None:
+        return frame
+    x1, y1, x2, y2 = gesture_result.rect
+    cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 5)
+    return frame
+
+
+def draw_state_label(frame, gesture_result):
+    # Show the current gesture state in the top left corner.
+    if gesture_result.pinch:
+        state_label = "freeze"
+    else:
+        state_label = gesture_result.state
+    cv2.putText(frame, state_label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
+    return frame
+
+
+#TODO: make these actually an action
+def thumbs_up_action(frame):
+    cv2.putText(frame, "THUMBS UP", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
+    return frame
+
+
+#TODO: make thse acutally an aciton
+def thumbs_down_action(frame):
+    cv2.putText(frame, "THUMBS DOWN", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
+    return frame
