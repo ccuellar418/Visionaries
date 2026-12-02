@@ -14,3 +14,16 @@ Computer Vision Project that we believe is really cool!
    cd src/final_project
    uv run python main.py
    ```
+
+# Custom Model Selection
+
+Custom gesture recognizer model trained from this dataset: https://huggingface.co/datasets/cj-mills/hagrid-classification-512p-no-gesture-150k 
+
+The dataset was processed into hand landmark coordinates using Media Pipes hand landmarker model. That data was then used to train a decision tree model and a KNN model.
+
+1. Download the hagrid_tree.joblib and hagrid_knn.joblib from google drive folder and add to models directory
+2. Run main.py and use --model arg to select a model (mediapipe, hagrid_tree, hagrid_knn)
+   ```sh
+   cd src/final_project
+   uv run python main.py --model hagrid_tree
+   ```
