@@ -18,6 +18,10 @@ def run_actions(frame, gesture_result):
         frame = thumbs_up_action(frame)
     elif gesture_result.thumbs_down:
         frame = thumbs_down_action(frame)
+
+    # run the namaste action while the namaste is held
+    if gesture_result.namaste:
+        frame = namaste_action(frame)
     return frame
 
 
@@ -57,4 +61,10 @@ def thumbs_up_action(frame):
 #TODO: make thse acutally an aciton
 def thumbs_down_action(frame):
     cv2.putText(frame, "THUMBS DOWN", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
+    return frame
+
+
+#TODO: make this actually an action
+def namaste_action(frame):
+    cv2.putText(frame, "NAMASTE", (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
     return frame

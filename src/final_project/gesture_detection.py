@@ -7,6 +7,10 @@ THUMB_TIP = 4
 INDEX_TIP = 8
 THUMB_NEAR_WEB = 2
 INDEX_NEAR_WEB = 5
+# pinky landmarks, base knuckle -> tip
+PINKY_JOINTS = (17, 18, 19, 20)
+# fingertips that should line up with the other hand's for a namaste
+FINGERTIPS = (4, 8, 12, 16, 20)
 
 
 @dataclass
@@ -19,6 +23,8 @@ class FrameGestureResult:
     # True while a thumbs up / thumbs down is being held
     thumbs_up: bool = False
     thumbs_down: bool = False
+    # True while a namaste (palms pressed together) is being held
+    namaste: bool = False
 
 #This is used for gesture detection
 class FrameGestureDetector:
@@ -29,6 +35,7 @@ class FrameGestureDetector:
         lock_frames=10,     # frames the frame gesture must be held before confirming
         pinch_frames=5,    # frames a pinch must be held before confirming
         thumb_frames=8,    # frames a thumbs up/down must be held before confirming
+        align_px=70,       # max distance, in pixels, between matching fingertips on the two hands
         smoothing=0.5,     #mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
     ):
         self.touch_px = touch_px
@@ -36,9 +43,11 @@ class FrameGestureDetector:
         self.lock_frames = lock_frames
         self.pinch_frames = pinch_frames
         self.thumb_frames = thumb_frames
+        self.align_px = align_px
         self.smoothing = smoothing
         self.thumbs_up_count = 0
         self.thumbs_down_count = 0
+        self.namaste_count = 0
         self.idle_state()
 
     def idle_state(self):
@@ -110,12 +119,38 @@ class FrameGestureDetector:
             self.thumbs_down_count = 0
         return self.thumbs_down_count >= self.thumb_frames
 
+    def is_namaste_pose(self, prediction, frame_shape):
+        
+        # True if this frame looks like namaste (like a clap)
+        hands = _hands_in_pixels(prediction, frame_shape)
+        if len(hands) < 2:
+            return False
+        a, b = hands[0], hands[1]
+
+        # palms together mirror each other=
+        pinkies_touch = all(math.dist(a[i], b[i]) < self.touch_px for i in PINKY_JOINTS)
+        fingers_line_up = all(math.dist(a[i], b[i]) < self.align_px for i in FINGERTIPS)
+        return pinkies_touch and fingers_line_up
+
+    def confirm_namaste(self, namaste_pose):
+        # makes sure the namaste is held for the min frames
+        if namaste_pose:
+            self.namaste_count += 1
+        else:
+            self.namaste_count = 0
+        return self.namaste_count >= self.lock_frames
+
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
         pinch = False
         thumbs_up = self.confirm_thumbs_up(prediction)
         thumbs_down = self.confirm_thumbs_down(prediction)
-        if not self.locked:
+        namaste_pose = self.is_namaste_pose(prediction, frame_shape)
+        namaste = self.confirm_namaste(namaste_pose)
+        if namaste_pose:
+            # hands pressed together 
+            self.hold_count = 0
+        elif not self.locked:
             self.locked = self.confirm_rectangle(prediction, frame_shape)
         elif not self.frozen:
             pinch = self.confirm_pinch(prediction, frame_shape)
@@ -143,7 +178,7 @@ class FrameGestureDetector:
         else:
             rect = None
         
-        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down)
+        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste)
 
     def _update_rect(self, a, b):
         web_a = _midpoint(a[THUMB_NEAR_WEB], a[INDEX_NEAR_WEB])
