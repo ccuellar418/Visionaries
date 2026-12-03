@@ -8,7 +8,7 @@ from mediapipe.tasks.python import vision
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models"
 # reformat hagrid labels to match mediapipe
-GESTURE_NAMES = {"like": "Thumb_Up", "dislike": "Thumb_Down"}
+GESTURE_NAMES = {"like": "Thumb_Up", "dislike": "Thumb_Down"} # TODO?
 
 #how media pipe represents gestures
 """

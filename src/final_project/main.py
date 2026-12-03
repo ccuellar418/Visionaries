@@ -47,7 +47,8 @@ def main():
                 hand_landmarks = [[NormalizedLandmark(x=0.5, y=0.6, z=0.0), + 20 more]]
                 hand_world_landmarks = [[Landmark(x=0.02, y=0.04, z=-0.01), + 20 more]]
                 """
-                # see: https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer#task_output
+                # on the frame, run the gesture-recognizer model specified by the command-line --model argument to identify the gesture present
+                # for mediapipe (default) model, see: https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer#task_output
                 prediction = gesture_recognizer.recognize_for_video(mp_image, timestamp_ms)
 
                 # detect the two-handed frame gesture, the pinch, and thumbs up/down

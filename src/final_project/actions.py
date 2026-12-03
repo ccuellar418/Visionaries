@@ -53,13 +53,18 @@ def draw_state_label(frame, gesture_result):
 
 
 #TODO: make these actually an action
+# proposed action: stop mask + filtering
 def thumbs_up_action(frame):
+    # idea: same concept as for thumbs_down
     cv2.putText(frame, "THUMBS UP", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
     return frame
 
 
 #TODO: make thse acutally an aciton
+# proposed action: clear screen/erase drawings
 def thumbs_down_action(frame):
+    # idea (u dont have to do this i just thought of it) -- have anything that draws on the screen set a global 
+        # var that u can check to see if there's anything drawn on the screen that can be erased
     cv2.putText(frame, "THUMBS DOWN", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
     return frame
 
