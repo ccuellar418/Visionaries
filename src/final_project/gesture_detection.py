@@ -11,7 +11,8 @@ INDEX_NEAR_WEB = 5
 PINKY_JOINTS = (17, 18, 19, 20)
 # fingertips that should line up with the other hand's for a namaste
 FINGERTIPS = (4, 8, 12, 16, 20)
-
+# numeric hand gestures (1, 2, 3, 4, 5)
+NUMERIC_GESTURES = ["one", "two_up", "peace", "three", "four", "palm"]
 
 @dataclass
 class FrameGestureResult:
@@ -25,6 +26,10 @@ class FrameGestureResult:
     thumbs_down: bool = False
     # True while a namaste (palms pressed together) is being held
     namaste: bool = False
+    # True if one, peace (two), three, four, or palm (five) is being held
+    numeric: bool = False
+    # numeric gesture name
+    numeric_gesture_name: str = "one"
 
 #This is used for gesture detection
 class FrameGestureDetector:
@@ -36,7 +41,8 @@ class FrameGestureDetector:
         pinch_frames=5,    # frames a pinch must be held before confirming
         thumb_frames=8,    # frames a thumbs up/down must be held before confirming
         align_px=70,       # max distance, in pixels, between matching fingertips on the two hands
-        smoothing=0.5,     #mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
+        smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
+        numeric_frames=60, # frames a numeric gesture must be present before changing filter
     ):
         self.touch_px = touch_px
         self.pinch_px = pinch_px
@@ -45,9 +51,13 @@ class FrameGestureDetector:
         self.thumb_frames = thumb_frames
         self.align_px = align_px
         self.smoothing = smoothing
+        self.numeric_frames = numeric_frames
         self.thumbs_up_count = 0
         self.thumbs_down_count = 0
         self.namaste_count = 0
+        self.numeric_count = 0
+        self.last_numeric_gesture = ""
+
         self.idle_state()
 
     def idle_state(self):
@@ -140,6 +150,23 @@ class FrameGestureDetector:
             self.namaste_count = 0
         return self.namaste_count >= self.lock_frames
 
+    def is_numeric(self, prediction):
+        # returns True if a numeric gesture was 
+        return any(_has_gesture(prediction, gesture) for gesture in NUMERIC_GESTURES)
+
+    def get_numeric_gesture(self, prediction):
+        # returns the name of the current gesture (if numeric)
+        for gesture in NUMERIC_GESTURES:
+            if _has_gesture(prediction, gesture):
+                return gesture
+
+    def confirm_numeric(self, numeric_pose):
+        if numeric_pose:
+            self.numeric_count += 1
+        else:
+            self.numeric_count = 0
+        return self.numeric_count >= self.numeric_frames
+
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
         pinch = False
@@ -147,6 +174,10 @@ class FrameGestureDetector:
         thumbs_down = self.confirm_thumbs_down(prediction)
         namaste_pose = self.is_namaste_pose(prediction, frame_shape)
         namaste = self.confirm_namaste(namaste_pose)
+        numeric = self.is_numeric(prediction)
+
+        numeric_gesture_name = ""
+
         if namaste_pose:
             # hands pressed together 
             self.hold_count = 0
@@ -156,6 +187,20 @@ class FrameGestureDetector:
             pinch = self.confirm_pinch(prediction, frame_shape)
             if pinch:
                 self.frozen = True
+
+        # if gesture is numeric
+        if numeric:
+            # get the gesture's name
+            gesture = self.get_numeric_gesture(prediction)
+            # if it's the same as the last numeric gesture
+            if gesture == self.last_numeric_gesture:
+               # and this gesture has been held for the minimum number of frames
+               if self.confirm_numeric(numeric):
+                    # set the gesture's name
+                    numeric_gesture_name = self.get_numeric_gesture(prediction)
+            # otherwise, update last numeric gesture
+            else:
+                self.last_numeric_gesture = gesture
 
         # once locked, follow the anchors whenever both hands are visible;
         # if a hand drops out, keep the last rectangle
@@ -178,7 +223,7 @@ class FrameGestureDetector:
         else:
             rect = None
         
-        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste)
+        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name)
 
     def _update_rect(self, a, b):
         web_a = _midpoint(a[THUMB_NEAR_WEB], a[INDEX_NEAR_WEB])

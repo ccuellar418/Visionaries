@@ -24,6 +24,7 @@ def main():
 
     frame_gesture = FrameGestureDetector()
     start = time.monotonic()
+
     try:
         with create_gesture_recognizer(args.model) as gesture_recognizer:
             while True:
