@@ -30,19 +30,24 @@ class FrameGestureResult:
     numeric: bool = False
     # numeric gesture name
     numeric_gesture_name: str = "one"
+    # true while fingers are in the 'okay' gesture
+    okay: bool = False
+    # point to draw from while 'okay' gesture is true
+    okay_point: tuple | None = None
 
 #This is used for gesture detection
 class FrameGestureDetector:
     def __init__(
         self,
         touch_px=50,       # max tip-to-tip distance, in pixels, to count as touching
-        pinch_px=25,       # same idea, for thumb-to-index on one hand
+        pinch_px=30,       # same idea, for thumb-to-index on one hand
         lock_frames=10,     # frames the frame gesture must be held before confirming
         pinch_frames=5,    # frames a pinch must be held before confirming
         thumb_frames=8,    # frames a thumbs up/down must be held before confirming
         align_px=70,       # max distance, in pixels, between matching fingertips on the two hands
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
         numeric_frames=60, # frames a numeric gesture must be present before changing filter
+        okay_frames=15
     ):
         self.touch_px = touch_px
         self.pinch_px = pinch_px
@@ -52,10 +57,12 @@ class FrameGestureDetector:
         self.align_px = align_px
         self.smoothing = smoothing
         self.numeric_frames = numeric_frames
+        self.okay_frames = okay_frames
         self.thumbs_up_count = 0
         self.thumbs_down_count = 0
         self.namaste_count = 0
         self.numeric_count = 0
+        self.okay_count = 0
         self.last_numeric_gesture = ""
 
         self.idle_state()
@@ -167,6 +174,18 @@ class FrameGestureDetector:
             self.numeric_count = 0
         return self.numeric_count >= self.numeric_frames
 
+    def confirm_okay(self, prediction, frame_shape):
+        # confirms an 'ok' gesture has been held for okay_frames num frames, and identifies point to draw from
+        okay_point = None
+        if _has_gesture(prediction, "ok"):
+            self.okay_count += 1
+            for hand in _hands_in_pixels(prediction, frame_shape):
+                if math.dist(hand[THUMB_TIP], hand[INDEX_TIP]) < self.pinch_px:
+                    okay_point = _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])
+        else:
+            self.okay_count = 0
+        return self.okay_count >= self.okay_frames, okay_point
+
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
         pinch = False
@@ -175,6 +194,7 @@ class FrameGestureDetector:
         namaste_pose = self.is_namaste_pose(prediction, frame_shape)
         namaste = self.confirm_namaste(namaste_pose)
         numeric = self.is_numeric(prediction)
+        okay, okay_point = self.confirm_okay(prediction, frame_shape)
 
         numeric_gesture_name = ""
 
@@ -223,7 +243,7 @@ class FrameGestureDetector:
         else:
             rect = None
         
-        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name)
+        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name, okay, okay_point)
 
     def _update_rect(self, a, b):
         web_a = _midpoint(a[THUMB_NEAR_WEB], a[INDEX_NEAR_WEB])

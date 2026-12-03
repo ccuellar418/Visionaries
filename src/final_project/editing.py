@@ -26,3 +26,7 @@ def apply_filter(frame, mask, filter_func):
     
     output[selected] = filtered[selected]
     return output
+
+def okay_draw_line(frame, midpoint):
+    
+    return frame

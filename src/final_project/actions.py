@@ -1,7 +1,7 @@
 import cv2
 import filters
 
-from editing import apply_filter, rectangle_mask
+from editing import apply_filter, rectangle_mask, okay_draw_line
 
 # default filter to use
 current_filter = filters.vignette
@@ -40,6 +40,11 @@ def run_actions(frame, gesture_result):
     # run the namaste action while the namaste is held
     if gesture_result.namaste:
         frame = namaste_action(frame)
+
+    # runs if 'ok' has been held for 15 frames
+    if gesture_result.okay:
+        frame = okay_action(frame, gesture_result)
+    
     return frame
 
 
@@ -91,3 +96,8 @@ def thumbs_down_action(frame):
 def namaste_action(frame):
     cv2.putText(frame, "NAMASTE", (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
     return frame
+
+def okay_action(frame, gesture_result):
+    cv2.putText(frame, "DRAWING MODE ACTIVE", (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
+    # cv2.putText(frame, str(gesture_result.okay_point), (10, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
+    return okay_draw_line(frame, gesture_result.okay_point)

@@ -52,6 +52,9 @@ def main():
                 # for mediapipe (default) model, see: https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer#task_output
                 prediction = gesture_recognizer.recognize_for_video(mp_image, timestamp_ms)
 
+                # todo/idea -- consider adding a step here to call a function or reference a new file
+                    #  that recognizes extra gestures not built-in to mediapipe so that gesture_detection is more cohesive ?
+
                 # detect the two-handed frame gesture, the pinch, and thumbs up/down
                 gesture_result = frame_gesture.update(prediction, frame.shape)
 
