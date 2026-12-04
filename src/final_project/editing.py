@@ -30,6 +30,7 @@ def apply_filter(frame, mask, filter_func):
 
 def okay_draw_line(frame, canvas, prev, curr):
     # canvas is a matrix of zeros -- i need to update it to store the path of the line
-    canvas = cv2.line(canvas, prev, curr, (0, 255, 0), 2)
+    # canvas = cv2.line(canvas, prev, curr, (0, 255, 0), 2)
 
-    return cv2.addWeighted(frame, 0.7, canvas, 0.3, 0)
+    #return cv2.addWeighted(frame, 0.7, canvas, 0.3, 0)
+    return cv2.line(frame, prev, curr, (0, 255, 0), 2)

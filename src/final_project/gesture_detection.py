@@ -184,14 +184,14 @@ class FrameGestureDetector:
     def confirm_okay(self, prediction, frame_shape):
         # confirms an 'ok' gesture has been held for okay_frames num frames, and identifies point to draw from
         # for 'okay' drawing action, make canvas to store state of line
-        if self.canvas is None:
-            self.canvas = np.zeros(frame_shape)
+        if self.canvas is None: # or self.canvas.shape != frame_shape ? 
+            self.canvas = np.zeros(frame_shape) # maybe add dtype=np.uint8
 
         if _has_gesture(prediction, "ok"):
             self.okay_count += 1
             # get hand landmarks
             for hand in _hands_in_pixels(prediction, frame_shape):
-                if math.dist(hand[THUMB_TIP], hand[INDEX_TIP]) < self.pinch_px:
+                #if math.dist(hand[THUMB_TIP], hand[INDEX_TIP]) < self.pinch_px:
                     curr_point = _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])
                     curr_point = [round(pt) for pt in curr_point]
 
@@ -204,6 +204,8 @@ class FrameGestureDetector:
                     
         else:
             self.okay_count = 0
+            self.okay_point, self.okay_prev = None
+
         return self.okay_count >= self.okay_frames, [self.okay_prev, self.okay_point]
 
     def update(self, prediction, frame_shape):
