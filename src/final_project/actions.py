@@ -1,5 +1,6 @@
 import cv2
 import filters
+import numpy as np
 
 from editing import apply_filter, rectangle_mask, okay_draw_line
 
@@ -98,6 +99,16 @@ def namaste_action(frame):
     return frame
 
 def okay_action(frame, gesture_result):
+    start = gesture_result.okay_draw_btwn[0]
+    end = gesture_result.okay_draw_btwn[1]
+
     cv2.putText(frame, "DRAWING MODE ACTIVE", (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
-    # cv2.putText(frame, str(gesture_result.okay_point), (10, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
-    return okay_draw_line(frame, gesture_result.okay_point)
+    cv2.putText(frame, str(start), (10, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
+    cv2.putText(frame, str(end), (10, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
+
+    # if not canvas:
+    #     canvas = np.zeros_like(frame)
+
+    frame = okay_draw_line(frame, gesture_result.canvas, start, end)
+
+    return frame

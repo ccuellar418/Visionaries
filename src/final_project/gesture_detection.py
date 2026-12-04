@@ -1,5 +1,7 @@
 import math
 from dataclasses import dataclass
+import numpy as np
+from numpy import ndarray
 
 # MediaPipe hand landmark indices
 # see: https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker
@@ -33,7 +35,8 @@ class FrameGestureResult:
     # true while fingers are in the 'okay' gesture
     okay: bool = False
     # point to draw from while 'okay' gesture is true
-    okay_point: tuple | None = None
+    okay_draw_btwn: tuple | None = None
+    canvas: ndarray | None = None
 
 #This is used for gesture detection
 class FrameGestureDetector:
@@ -63,7 +66,10 @@ class FrameGestureDetector:
         self.namaste_count = 0
         self.numeric_count = 0
         self.okay_count = 0
+        self.okay_point = None
+        self.okay_prev = None
         self.last_numeric_gesture = ""
+        self.canvas = None
 
         self.idle_state()
 
@@ -74,6 +80,7 @@ class FrameGestureDetector:
         self.hold_count = 0
         self.pinch_count = 0
         self.rect = None
+        self.canvas = None
 
     def confirm_rectangle(self, prediction, frame_shape):
         """
@@ -176,15 +183,28 @@ class FrameGestureDetector:
 
     def confirm_okay(self, prediction, frame_shape):
         # confirms an 'ok' gesture has been held for okay_frames num frames, and identifies point to draw from
-        okay_point = None
+        # for 'okay' drawing action, make canvas to store state of line
+        if self.canvas is None:
+            self.canvas = np.zeros(frame_shape)
+
         if _has_gesture(prediction, "ok"):
             self.okay_count += 1
+            # get hand landmarks
             for hand in _hands_in_pixels(prediction, frame_shape):
                 if math.dist(hand[THUMB_TIP], hand[INDEX_TIP]) < self.pinch_px:
-                    okay_point = _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])
+                    curr_point = _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])
+                    curr_point = [round(pt) for pt in curr_point]
+
+                    if self.okay_point is None:
+                        self.okay_point = curr_point
+                    # if there is a stored okay point but no prev point, set the stored okay point to prev and store the new curr point
+                    elif self.okay_point is not None:
+                        self.okay_prev = self.okay_point
+                        self.okay_point = curr_point
+                    
         else:
             self.okay_count = 0
-        return self.okay_count >= self.okay_frames, okay_point
+        return self.okay_count >= self.okay_frames, [self.okay_prev, self.okay_point]
 
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
@@ -194,7 +214,7 @@ class FrameGestureDetector:
         namaste_pose = self.is_namaste_pose(prediction, frame_shape)
         namaste = self.confirm_namaste(namaste_pose)
         numeric = self.is_numeric(prediction)
-        okay, okay_point = self.confirm_okay(prediction, frame_shape)
+        okay, okay_draw_btwn = self.confirm_okay(prediction, frame_shape)
 
         numeric_gesture_name = ""
 
@@ -243,7 +263,7 @@ class FrameGestureDetector:
         else:
             rect = None
         
-        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name, okay, okay_point)
+        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name, okay, okay_draw_btwn, self.canvas)
 
     def _update_rect(self, a, b):
         web_a = _midpoint(a[THUMB_NEAR_WEB], a[INDEX_NEAR_WEB])

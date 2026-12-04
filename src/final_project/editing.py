@@ -1,4 +1,5 @@
 import numpy as np
+import cv2
 
 #function to apply rectangular mask using coordinate of top corner of rectangle and bottom corner
 def rectangle_mask(frame, x, y, x2, y2):
@@ -27,6 +28,8 @@ def apply_filter(frame, mask, filter_func):
     output[selected] = filtered[selected]
     return output
 
-def okay_draw_line(frame, midpoint):
-    
-    return frame
+def okay_draw_line(frame, canvas, prev, curr):
+    # canvas is a matrix of zeros -- i need to update it to store the path of the line
+    canvas = cv2.line(canvas, prev, curr, (0, 255, 0), 2)
+
+    return cv2.addWeighted(frame, 0.7, canvas, 0.3, 0)
