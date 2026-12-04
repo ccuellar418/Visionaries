@@ -2,7 +2,7 @@ import cv2
 import filters
 import numpy as np
 
-from editing import apply_filter, rectangle_mask, okay_draw_line
+from editing import apply_filter, rectangle_mask, okay_draw_line, overlay_canvas
 
 # default filter to use
 current_filter = filters.vignette
@@ -44,7 +44,8 @@ def run_actions(frame, gesture_result):
 
     # runs if 'ok' has been held for 15 frames
     if gesture_result.okay:
-        frame = okay_action(frame, gesture_result)
+        okay_action(frame, gesture_result)
+        frame = overlay_canvas(frame, gesture_result.canvas)
     
     return frame
 
@@ -86,10 +87,11 @@ def thumbs_up_action(frame):
 
 #TODO: make thse acutally an aciton
 # proposed action: clear screen/erase drawings
-def thumbs_down_action(frame):
+def thumbs_down_action(frame, gesture_result):
     # idea (u dont have to do this i just thought of it) -- have anything that draws on the screen set a global 
         # var that u can check to see if there's anything drawn on the screen that can be erased
     cv2.putText(frame, "THUMBS DOWN", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
+    gesture_result.canvas.fill(0)
     return frame
 
 
@@ -106,9 +108,6 @@ def okay_action(frame, gesture_result):
     cv2.putText(frame, str(start), (10, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
     cv2.putText(frame, str(end), (10, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
 
-    # if not canvas:
-    #     canvas = np.zeros_like(frame)
-
-    frame = okay_draw_line(frame, gesture_result.canvas, start, end)
+    gesture_result.canvas = okay_draw_line(frame, gesture_result.canvas, start, end)
 
     return frame

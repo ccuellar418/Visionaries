@@ -182,29 +182,27 @@ class FrameGestureDetector:
         return self.numeric_count >= self.numeric_frames
 
     def confirm_okay(self, prediction, frame_shape):
-        # confirms an 'ok' gesture has been held for okay_frames num frames, and identifies point to draw from
+        '''confirms an 'ok' gesture has been held for okay_frames num frames, and identifies point to draw from'''
         # for 'okay' drawing action, make canvas to store state of line
-        if self.canvas is None: # or self.canvas.shape != frame_shape ? 
-            self.canvas = np.zeros(frame_shape) # maybe add dtype=np.uint8
+        if self.canvas is None:
+            self.canvas = np.zeros(frame_shape, dtype=np.uint8)
 
         if _has_gesture(prediction, "ok"):
             self.okay_count += 1
             # get hand landmarks
             for hand in _hands_in_pixels(prediction, frame_shape):
                 #if math.dist(hand[THUMB_TIP], hand[INDEX_TIP]) < self.pinch_px:
-                    curr_point = _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])
-                    curr_point = [round(pt) for pt in curr_point]
+                #curr_point = _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])
+                curr_point = [round(pt) for pt in _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])]
 
-                    if self.okay_point is None:
-                        self.okay_point = curr_point
-                    # if there is a stored okay point but no prev point, set the stored okay point to prev and store the new curr point
-                    elif self.okay_point is not None:
-                        self.okay_prev = self.okay_point
-                        self.okay_point = curr_point
+                if self.okay_point is not None:
+                    self.okay_prev = self.okay_point
+                self.okay_point = curr_point
                     
         else:
             self.okay_count = 0
-            self.okay_point, self.okay_prev = None
+            self.okay_point = None
+            self.okay_prev = None
 
         return self.okay_count >= self.okay_frames, [self.okay_prev, self.okay_point]
 
