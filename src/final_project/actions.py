@@ -36,7 +36,7 @@ def run_actions(frame, gesture_result):
     if gesture_result.thumbs_up:
         frame = thumbs_up_action(frame)
     elif gesture_result.thumbs_down:
-        frame = thumbs_down_action(frame)
+        frame = thumbs_down_action(frame, gesture_result)
 
     # run the namaste action while the namaste is held
     if gesture_result.namaste:
