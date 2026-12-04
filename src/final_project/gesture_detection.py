@@ -72,6 +72,7 @@ class FrameGestureDetector:
         self.frozen = False
         self.hold_count = 0
         self.pinch_count = 0
+        self.thumbs_up_count = 0
         self.rect = None
 
     def confirm_rectangle(self, prediction, frame_shape):
@@ -185,7 +186,15 @@ class FrameGestureDetector:
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
         hands = _hands_in_pixels(prediction, frame_shape)
         pinch = False
-        thumbs_up = self.confirm_thumbs_up(prediction)
+
+        # thumbs up is only checked once the filter is up (rectangle locked or frozen).
+        # thumbs up action: stop the masking and filtering by dropping the rectangle
+        thumbs_up = False
+        if self.locked:
+            thumbs_up = self.confirm_thumbs_up(prediction)
+            if thumbs_up:
+                self.idle_state()
+
         thumbs_down = self.confirm_thumbs_down(prediction)
         namaste_pose = self.is_namaste_pose(hands)
         namaste = self.confirm_namaste(namaste_pose)
