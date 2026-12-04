@@ -6,7 +6,7 @@ from pathlib import Path
 # max number of hands to detect
 MAX_NUM_HANDS = 2
 # min detection/tracking confidence
-MIN_CONFIDENCE = 0.5
+MIN_CONFIDENCE = 0.35
 # mediapipe task file location
 MODEL_PATH = str(Path(__file__).resolve().parents[2] / "models" / "gesture_recognizer.task")
 

@@ -3,14 +3,17 @@ from dataclasses import dataclass
 
 # MediaPipe hand landmark indices
 # see: https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker
+WRIST = 0
 THUMB_TIP = 4
 INDEX_TIP = 8
 THUMB_NEAR_WEB = 2
 INDEX_NEAR_WEB = 5
 # pinky landmarks, base knuckle -> tip
 PINKY_JOINTS = (17, 18, 19, 20)
-# fingertips that should line up with the other hand's for a namaste
-FINGERTIPS = (4, 8, 12, 16, 20)
+# points (other than the pinky) that should line up with the other hand's for a namaste
+NAMASTE_ALIGN_POINTS = (WRIST, 4, 8, 12, 16)
+# once a namaste is on, its thresholds loosen by this much so it doesn't flicker off
+NAMASTE_RELEASE_SCALE = 1.4
 # numeric hand gestures (1, 2, 3, 4, 5)
 NUMERIC_GESTURES = ["one", "two_up", "peace", "three", "four", "palm"]
 
@@ -40,7 +43,8 @@ class FrameGestureDetector:
         lock_frames=10,     # frames the frame gesture must be held before confirming
         pinch_frames=5,    # frames a pinch must be held before confirming
         thumb_frames=8,    # frames a thumbs up/down must be held before confirming
-        align_px=70,       # max distance, in pixels, between matching fingertips on the two hands
+        align_px=70,       # max avg distance, in pixels, between the other matching namaste points
+        release_frames=3,  # bad frames in a row before a held namaste turns off
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
         numeric_frames=60, # frames a numeric gesture must be present before changing filter
     ):
@@ -50,11 +54,13 @@ class FrameGestureDetector:
         self.pinch_frames = pinch_frames
         self.thumb_frames = thumb_frames
         self.align_px = align_px
+        self.release_frames = release_frames
         self.smoothing = smoothing
         self.numeric_frames = numeric_frames
         self.thumbs_up_count = 0
         self.thumbs_down_count = 0
         self.namaste_count = 0
+        self.namaste_active = False
         self.numeric_count = 0
         self.last_numeric_gesture = ""
 
@@ -129,26 +135,34 @@ class FrameGestureDetector:
             self.thumbs_down_count = 0
         return self.thumbs_down_count >= self.thumb_frames
 
-    def is_namaste_pose(self, prediction, frame_shape):
-        
-        # True if this frame looks like namaste (like a clap)
-        hands = _hands_in_pixels(prediction, frame_shape)
+    def is_namaste_pose(self, hands):
+        # True if this frame looks like naaste (like a clap)
         if len(hands) < 2:
             return False
         a, b = hands[0], hands[1]
 
-        # palms together mirror each other=
-        pinkies_touch = all(math.dist(a[i], b[i]) < self.touch_px for i in PINKY_JOINTS)
-        fingers_line_up = all(math.dist(a[i], b[i]) < self.align_px for i in FINGERTIPS)
-        return pinkies_touch and fingers_line_up
+        # palms together mirror each other, so landmark i on one hand
+        # should sit on landmark i of the other hand
+        pinky_gap = _mean_gap(a, b, PINKY_JOINTS)
+        align_gap = _mean_gap(a, b, NAMASTE_ALIGN_POINTS)
+
+        scale = NAMASTE_RELEASE_SCALE if self.namaste_active else 1.0
+        return pinky_gap < self.touch_px * scale and align_gap < self.align_px * scale
 
     def confirm_namaste(self, namaste_pose):
-        # makes sure the namaste is held for the min frames
+        # makes sure the namaste is held for the min amount of frames,
+        # but does not reset if there is a bad frame, instead just deducts
+        # a count off of it
         if namaste_pose:
-            self.namaste_count += 1
+            self.namaste_count = min(self.namaste_count + 1, self.lock_frames)
         else:
-            self.namaste_count = 0
-        return self.namaste_count >= self.lock_frames
+            self.namaste_count = max(self.namaste_count - 1, 0)
+
+        if self.namaste_count >= self.lock_frames:
+            self.namaste_active = True
+        elif self.namaste_count <= self.lock_frames - self.release_frames:
+            self.namaste_active = False
+        return self.namaste_active
 
     def is_numeric(self, prediction):
         # returns True if a numeric gesture was 
@@ -169,10 +183,11 @@ class FrameGestureDetector:
 
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
+        hands = _hands_in_pixels(prediction, frame_shape)
         pinch = False
         thumbs_up = self.confirm_thumbs_up(prediction)
         thumbs_down = self.confirm_thumbs_down(prediction)
-        namaste_pose = self.is_namaste_pose(prediction, frame_shape)
+        namaste_pose = self.is_namaste_pose(hands)
         namaste = self.confirm_namaste(namaste_pose)
         numeric = self.is_numeric(prediction)
 
@@ -204,7 +219,6 @@ class FrameGestureDetector:
 
         # once locked, follow the anchors whenever both hands are visible;
         # if a hand drops out, keep the last rectangle
-        hands = _hands_in_pixels(prediction, frame_shape)
         if self.locked and len(hands) >= 2 and not self.frozen and self.pinch_count == 0:
             self._update_rect(hands[0],hands[1])
 
@@ -265,6 +279,10 @@ def _has_gesture(prediction, name):
         if gestures and gestures[0].category_name == name:
             return True
     return False
+
+def _mean_gap(a, b, indices):
+    """Average distance between the same landmarks on hands a and b."""
+    return sum(math.dist(a[i], b[i]) for i in indices) / len(indices)
 
 def _midpoint(p, q):
     return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
