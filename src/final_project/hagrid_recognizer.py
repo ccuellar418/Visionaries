@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import cv2
 import joblib
 import pandas as pd
 from mediapipe.tasks import python
@@ -7,6 +8,7 @@ from mediapipe.tasks.python import vision
 
 
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models"
+YOLO_MODEL_PATH = MODEL_DIR / "hagrid_yolo.pt"
 # reformat hagrid labels to match mediapipe
 GESTURE_NAMES = {"like": "Thumb_Up", "dislike": "Thumb_Down"}
 
@@ -34,21 +36,24 @@ class GesturePrediction:
 class HagridGestureRecognizer:
     #make custom hagrid model usable by existing code that already works with mediapipe
 
-    def __init__(self, model_name="hagrid_tree", 
-                 num_hands=2, hand_confidence=0.5, gesture_confidence=0.7):
-        
-        if model_name not in ("hagrid_tree", "hagrid_knn"):
-            raise ValueError("Choose 'hagrid_tree' or 'hagrid_knn'")
+    def __init__(self, model_name="hagrid_tree", num_hands=2, hand_confidence=0.5, gesture_confidence=0.7):
 
-        self.model = joblib.load(MODEL_DIR / f"{model_name}.joblib")
+        if model_name not in ("hagrid_tree", "hagrid_knn", "hagrid_yolo"):
+            raise ValueError("Choose 'hagrid_tree', 'hagrid_knn', or 'hagrid_yolo'")
+
+        self.model_name = model_name
+        if model_name == "hagrid_yolo":
+            from ultralytics import YOLO
+
+            self.model = YOLO(str(YOLO_MODEL_PATH))
+        else:
+            self.model = joblib.load(MODEL_DIR / f"{model_name}.joblib")
         self.gesture_confidence = gesture_confidence
 
         # hagrid classifier only predicts gestures, not handlandmarks
         # use mediapipe's handlandmarker to get the landmarks for each hand
         options = vision.HandLandmarkerOptions(
-            base_options=python.BaseOptions(
-                model_asset_path=str(MODEL_DIR / "hand_landmarker.task")
-            ),
+            base_options=python.BaseOptions(model_asset_path=str(MODEL_DIR / "hand_landmarker.task")),
             running_mode=vision.RunningMode.VIDEO,
             num_hands=num_hands,
             min_hand_detection_confidence=hand_confidence,
@@ -58,8 +63,31 @@ class HagridGestureRecognizer:
 
         self.landmarker = vision.HandLandmarker.create_from_options(options)
 
-    def classify_hands(self, hands):
+    def _classify_hands_yolo(self, hands, image):
+        # convert mp.Image to cv2 image
+        frame = cv2.cvtColor(image.numpy_view(), cv2.COLOR_RGB2BGR)
+        result = self.model.predict(frame, imgsz=384, conf=self.gesture_confidence, verbose=False)[0]
+
+        gestures = []
+        if result.boxes is not None:
+            for box in result.boxes:
+                cls_id = int(box.cls[0].item())
+                label = str(result.names[cls_id])
+                score = float(box.conf[0].item())
+                category = GestureCategory(category_name=GESTURE_NAMES.get(label, label), score=score)
+                gestures.append([category])
+
+        # pad gestures w/ empty lists if the # hands is different
+        while len(gestures) < len(hands):
+            gestures.append([])
+
+        return gestures
+
+    def classify_hands(self, hands, image=None):
         #classify each hand and group results in same format as mediapipe gesture recognizer
+        if self.model_name == "hagrid_yolo":
+            return self._classify_hands_yolo(hands, image)
+
         if not hands:
             return []
 
@@ -92,7 +120,7 @@ class HagridGestureRecognizer:
         # keep handlandmarks and then add gesture information
         # this is same format that mediapipe produces
         return GesturePrediction(
-            gestures=self.classify_hands(result.hand_landmarks),
+            gestures=self.classify_hands(result.hand_landmarks, image),
             handedness=result.handedness,
             hand_landmarks=result.hand_landmarks,
             hand_world_landmarks=result.hand_world_landmarks,
