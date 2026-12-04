@@ -29,7 +29,7 @@ def apply_filter(frame, mask, filter_func):
     return output
 
 def okay_draw_line(frame, canvas, prev, curr):
-    cv2.line(canvas, prev, curr, (0, 255, 0), 2)
+    cv2.line(canvas, prev, curr, (0, 255, 0), 5)
     return canvas
 
 def overlay_canvas(frame, canvas):
@@ -39,7 +39,7 @@ def overlay_canvas(frame, canvas):
     # make 2D boolean mask of shpe (height, width) and checks axis=2 (the color channel axis)
     px_with_line = np.any(canvas, axis=2)
     # blend frame and persistent canvas (w/ drawings)
-    frame_with_line = cv2.addWeighted(frame, 0.7, canvas, 0.3, 0)
+    frame_with_line = cv2.addWeighted(frame, 0.3, canvas, 0.7, 0)
     # make a copy and combine it w/ drawn so only pixels that were drawn on get altered
     output = frame.copy()
     output[px_with_line] = frame_with_line[px_with_line]
