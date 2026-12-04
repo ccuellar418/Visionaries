@@ -31,10 +31,10 @@ def run_actions(frame, gesture_result):
         elif gesture == "palm":
             current_filter = filters.inferno
 
-    # run the thumbs up / thumbs down actions while the gesture is held
-    if gesture_result.thumbs_up:
-        frame = thumbs_up_action(frame)
-    elif gesture_result.thumbs_down:
+    # thumbs up's action (stopping the filter) happens in FrameGestureDetector,
+    # since it owns the rectangle; once it's dropped, nothing above draws.
+    # run the thumbs down action while the gesture is held
+    if gesture_result.thumbs_down:
         frame = thumbs_down_action(frame)
 
     # run the namaste action while the namaste is held
@@ -67,12 +67,6 @@ def draw_state_label(frame, gesture_result):
     else:
         state_label = gesture_result.state
     cv2.putText(frame, state_label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
-    return frame
-
-
-#TODO: make these actually an action
-def thumbs_up_action(frame):
-    cv2.putText(frame, "THUMBS UP", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
     return frame
 
 
