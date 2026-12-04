@@ -45,6 +45,7 @@ def run_actions(frame, gesture_result):
     # runs if 'ok' has been held for 15 frames
     if gesture_result.okay:
         okay_action(frame, gesture_result)
+    if gesture_result.canvas is not None:
         frame = overlay_canvas(frame, gesture_result.canvas)
     
     return frame
@@ -108,6 +109,5 @@ def okay_action(frame, gesture_result):
     cv2.putText(frame, str(start), (10, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
     cv2.putText(frame, str(end), (10, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
 
+    # add line to canvas
     gesture_result.canvas = okay_draw_line(frame, gesture_result.canvas, start, end)
-
-    return frame

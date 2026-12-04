@@ -191,8 +191,6 @@ class FrameGestureDetector:
             self.okay_count += 1
             # get hand landmarks
             for hand in _hands_in_pixels(prediction, frame_shape):
-                #if math.dist(hand[THUMB_TIP], hand[INDEX_TIP]) < self.pinch_px:
-                #curr_point = _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])
                 curr_point = [round(pt) for pt in _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])]
 
                 if self.okay_point is not None:
