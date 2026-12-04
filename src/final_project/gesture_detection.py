@@ -43,14 +43,15 @@ class FrameGestureDetector:
     def __init__(
         self,
         touch_px=50,       # max tip-to-tip distance, in pixels, to count as touching
-        pinch_px=30,       # same idea, for thumb-to-index on one hand
+        pinch_px=25,       # same idea, for thumb-to-index on one hand
         lock_frames=10,     # frames the frame gesture must be held before confirming
         pinch_frames=5,    # frames a pinch must be held before confirming
         thumb_frames=8,    # frames a thumbs up/down must be held before confirming
         align_px=70,       # max distance, in pixels, between matching fingertips on the two hands
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
         numeric_frames=60, # frames a numeric gesture must be present before changing filter
-        okay_frames=15
+        okay_frames=3,
+        okay_px=60
     ):
         self.touch_px = touch_px
         self.pinch_px = pinch_px
@@ -70,6 +71,7 @@ class FrameGestureDetector:
         self.okay_prev = None
         self.last_numeric_gesture = ""
         self.canvas = None
+        self.okay_px = okay_px
 
         self.idle_state()
 
@@ -191,11 +193,12 @@ class FrameGestureDetector:
             self.okay_count += 1
             # get hand landmarks
             for hand in _hands_in_pixels(prediction, frame_shape):
-                curr_point = [round(pt) for pt in _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])]
+                if math.dist(hand[THUMB_TIP], hand[INDEX_TIP]) < self.okay_px:
+                    curr_point = [round(pt) for pt in _midpoint(hand[THUMB_TIP], hand[INDEX_TIP])]
 
-                if self.okay_point is not None:
-                    self.okay_prev = self.okay_point
-                self.okay_point = curr_point
+                    if self.okay_point is not None:
+                        self.okay_prev = self.okay_point
+                    self.okay_point = curr_point
                     
         else:
             self.okay_count = 0

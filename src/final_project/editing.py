@@ -33,14 +33,10 @@ def okay_draw_line(frame, canvas, prev, curr):
     return canvas
 
 def overlay_canvas(frame, canvas):
-    if canvas is None:
-        return frame
-
     # make 2D boolean mask of shpe (height, width) and checks axis=2 (the color channel axis)
     px_with_line = np.any(canvas, axis=2)
-    # blend frame and persistent canvas (w/ drawings)
-    # frame_with_line = cv2.addWeighted(frame, 0.3, canvas, 0.7, 0)
-    # make a copy and combine it w/ drawn so only pixels that were drawn on get altered
+
+    # make a copy of frame to mask so only pixels that were drawn on get altered
     output = frame.copy()
     output[px_with_line] = canvas[px_with_line]
 
