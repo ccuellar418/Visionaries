@@ -6,6 +6,7 @@ from dataclasses import dataclass
 WRIST = 0
 THUMB_TIP = 4
 INDEX_TIP = 8
+INDEX_MIDDLE_JOINT = 6
 THUMB_NEAR_WEB = 2
 INDEX_NEAR_WEB = 5
 # pinky landmarks, base knuckle -> tip
@@ -114,23 +115,23 @@ class FrameGestureDetector:
             self.pinch_count = 0
         return self.pinch_count >= self.pinch_frames
 
-    def confirm_thumbs_up(self, prediction):
+    def confirm_thumbs_up(self, prediction, hands):
         """
         Thumbs up detection only. Returns True once any visible hand has been
         recognized as "Thumb_Up" by the gesture model for thumb_frames consecutive frames.
         """
-        if _has_gesture(prediction, "Thumb_Up"):
+        if _has_thumb_gesture(prediction, hands, "Thumb_Up"):
             self.thumbs_up_count += 1
         else:
             self.thumbs_up_count = 0
         return self.thumbs_up_count >= self.thumb_frames
 
-    def confirm_thumbs_down(self, prediction):
+    def confirm_thumbs_down(self, prediction, hands):
         """
         Thumbs down detection only. Returns True once any visible hand has been
         recognized as "Thumb_Down" by the gesture model for thumb_frames consecutive frames.
         """
-        if _has_gesture(prediction, "Thumb_Down"):
+        if _has_thumb_gesture(prediction, hands, "Thumb_Down"):
             self.thumbs_down_count += 1
         else:
             self.thumbs_down_count = 0
@@ -191,11 +192,16 @@ class FrameGestureDetector:
         # thumbs up action: stop the masking and filtering by dropping the rectangle
         thumbs_up = False
         if self.locked:
-            thumbs_up = self.confirm_thumbs_up(prediction)
+            thumbs_up = self.confirm_thumbs_up(prediction, hands)
             if thumbs_up:
                 self.idle_state()
 
-        thumbs_down = self.confirm_thumbs_down(prediction)
+        # no thumbs down while the rectangle is still locking, the hands get read as thumbs down
+        thumbs_down = False
+        if self.hold_count > 0 and not self.locked:
+            self.thumbs_down_count = 0
+        else:
+            thumbs_down = self.confirm_thumbs_down(prediction, hands)
         namaste_pose = self.is_namaste_pose(hands)
         namaste = self.confirm_namaste(namaste_pose)
         numeric = self.is_numeric(prediction)
@@ -292,6 +298,18 @@ def _has_gesture(prediction, name):
 def _mean_gap(a, b, indices):
     """Average distance between the same landmarks on hands a and b."""
     return sum(math.dist(a[i], b[i]) for i in indices) / len(indices)
+
+def _has_thumb_gesture(prediction, hands, name):
+    # True if any visible hand is "Thumb_Up" / "Thumb_Down" with its index finger curled.
+    for gestures, hand in zip(prediction.gestures, hands):
+        # index sticking out means its an L shape, not a real thumbs up/down
+        if gestures and gestures[0].category_name == name and not _index_extended(hand):
+            return True
+    return False
+
+def _index_extended(hand):
+    # True if the index finger is sticking out 
+    return math.dist(hand[WRIST], hand[INDEX_TIP]) > math.dist(hand[WRIST], hand[INDEX_MIDDLE_JOINT])
 
 def _midpoint(p, q):
     return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
