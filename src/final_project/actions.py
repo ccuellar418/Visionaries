@@ -105,5 +105,9 @@ def okay_action(frame, gesture_result):
     cv2.putText(frame, str(start), (10, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
     cv2.putText(frame, str(end), (10, 190), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
 
+    #fixes edge case where it would detect with no coords. that is an error
+    if start is None or end is None:
+        return
+
     # add line to canvas
     gesture_result.canvas = okay_draw_line(frame, gesture_result.canvas, start, end)
