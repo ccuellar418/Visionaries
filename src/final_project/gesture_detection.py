@@ -95,7 +95,6 @@ class FrameGestureDetector:
         self.mode = None  # which gesture made the box, "rectangle" or "namaste", None when there's no box
         self.rect = None
         self.quad = None
-        self.canvas = None
 
     def confirm_rectangle(self, prediction, frame_shape):
         """
