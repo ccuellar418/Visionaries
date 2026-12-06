@@ -5,14 +5,19 @@ from numpy import ndarray
 
 # MediaPipe hand landmark indices
 # see: https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker
+WRIST = 0
 THUMB_TIP = 4
 INDEX_TIP = 8
+INDEX_MIDDLE_JOINT = 6
 THUMB_NEAR_WEB = 2
 INDEX_NEAR_WEB = 5
+MIDDLE_TIP = 12
 # pinky landmarks, base knuckle -> tip
 PINKY_JOINTS = (17, 18, 19, 20)
-# fingertips that should line up with the other hand's for a namaste
-FINGERTIPS = (4, 8, 12, 16, 20)
+# points (other than the pinky) that should line up with the other hand's for a namaste
+NAMASTE_ALIGN_POINTS = (WRIST, 4, 8, 12, 16)
+# once a namaste is on, its thresholds loosen by this much so it doesn't flicker off
+NAMASTE_RELEASE_SCALE = 1.4
 # numeric hand gestures (1, 2, 3, 4, 5)
 NUMERIC_GESTURES = ["one", "two_up", "peace", "three", "four", "palm"]
 
@@ -21,6 +26,8 @@ class FrameGestureResult:
     state: str = "idle"
     # rectangle as (x1, y1, x2, y2) in pixels placed on your two thumb-index webs, set once locked
     rect: tuple | None = None
+    # namaste box as 4 (x, y) corners, slanted to match the hands, None for the rectangle gesture
+    quad: tuple | None = None
     # True while a pinch is being activated
     pinch: bool = False
     # True while a thumbs up / thumbs down is being held
@@ -47,7 +54,8 @@ class FrameGestureDetector:
         lock_frames=10,     # frames the frame gesture must be held before confirming
         pinch_frames=5,    # frames a pinch must be held before confirming
         thumb_frames=8,    # frames a thumbs up/down must be held before confirming
-        align_px=70,       # max distance, in pixels, between matching fingertips on the two hands
+        align_px=70,       # max avg distance, in pixels, between the other matching namaste points
+        release_frames=3,  # bad frames in a row before a held namaste turns off
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
         numeric_frames=60, # frames a numeric gesture must be present before changing filter
         okay_frames=3,
@@ -59,12 +67,14 @@ class FrameGestureDetector:
         self.pinch_frames = pinch_frames
         self.thumb_frames = thumb_frames
         self.align_px = align_px
+        self.release_frames = release_frames
         self.smoothing = smoothing
         self.numeric_frames = numeric_frames
         self.okay_frames = okay_frames
         self.thumbs_up_count = 0
         self.thumbs_down_count = 0
         self.namaste_count = 0
+        self.namaste_active = False
         self.numeric_count = 0
         self.okay_count = 0
         self.okay_point = None
@@ -81,7 +91,10 @@ class FrameGestureDetector:
         self.frozen = False
         self.hold_count = 0
         self.pinch_count = 0
+        self.thumbs_up_count = 0
+        self.mode = None  # which gesture made the box, "rectangle" or "namaste", None when there's no box
         self.rect = None
+        self.quad = None
         self.canvas = None
 
     def confirm_rectangle(self, prediction, frame_shape):
@@ -123,48 +136,56 @@ class FrameGestureDetector:
             self.pinch_count = 0
         return self.pinch_count >= self.pinch_frames
 
-    def confirm_thumbs_up(self, prediction):
+    def confirm_thumbs_up(self, prediction, hands):
         """
         Thumbs up detection only. Returns True once any visible hand has been
         recognized as "Thumb_Up" by the gesture model for thumb_frames consecutive frames.
         """
-        if _has_gesture(prediction, "Thumb_Up"):
+        if _has_thumb_gesture(prediction, hands, "Thumb_Up"):
             self.thumbs_up_count += 1
         else:
             self.thumbs_up_count = 0
         return self.thumbs_up_count >= self.thumb_frames
 
-    def confirm_thumbs_down(self, prediction):
+    def confirm_thumbs_down(self, prediction, hands):
         """
         Thumbs down detection only. Returns True once any visible hand has been
         recognized as "Thumb_Down" by the gesture model for thumb_frames consecutive frames.
         """
-        if _has_gesture(prediction, "Thumb_Down"):
+        if _has_thumb_gesture(prediction, hands, "Thumb_Down"):
             self.thumbs_down_count += 1
         else:
             self.thumbs_down_count = 0
         return self.thumbs_down_count >= self.thumb_frames
 
-    def is_namaste_pose(self, prediction, frame_shape):
-        
-        # True if this frame looks like namaste (like a clap)
-        hands = _hands_in_pixels(prediction, frame_shape)
+    def is_namaste_pose(self, hands):
+        # True if this frame looks like naaste (like a clap)
         if len(hands) < 2:
             return False
         a, b = hands[0], hands[1]
 
-        # palms together mirror each other=
-        pinkies_touch = all(math.dist(a[i], b[i]) < self.touch_px for i in PINKY_JOINTS)
-        fingers_line_up = all(math.dist(a[i], b[i]) < self.align_px for i in FINGERTIPS)
-        return pinkies_touch and fingers_line_up
+        # palms together mirror each other, so landmark i on one hand
+        # should sit on landmark i of the other hand
+        pinky_gap = _mean_gap(a, b, PINKY_JOINTS)
+        align_gap = _mean_gap(a, b, NAMASTE_ALIGN_POINTS)
+
+        scale = NAMASTE_RELEASE_SCALE if self.namaste_active else 1.0
+        return pinky_gap < self.touch_px * scale and align_gap < self.align_px * scale
 
     def confirm_namaste(self, namaste_pose):
-        # makes sure the namaste is held for the min frames
+        # makes sure the namaste is held for the min amount of frames,
+        # but does not reset if there is a bad frame, instead just deducts
+        # a count off of it
         if namaste_pose:
-            self.namaste_count += 1
+            self.namaste_count = min(self.namaste_count + 1, self.lock_frames)
         else:
-            self.namaste_count = 0
-        return self.namaste_count >= self.lock_frames
+            self.namaste_count = max(self.namaste_count - 1, 0)
+
+        if self.namaste_count >= self.lock_frames:
+            self.namaste_active = True
+        elif self.namaste_count <= self.lock_frames - self.release_frames:
+            self.namaste_active = False
+        return self.namaste_active
 
     def is_numeric(self, prediction):
         # returns True if a numeric gesture was 
@@ -209,11 +230,31 @@ class FrameGestureDetector:
 
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
+        hands = _hands_in_pixels(prediction, frame_shape)
         pinch = False
-        thumbs_up = self.confirm_thumbs_up(prediction)
-        thumbs_down = self.confirm_thumbs_down(prediction)
-        namaste_pose = self.is_namaste_pose(prediction, frame_shape)
+
+        # thumbs up is only checked once the filter is up (rectangle locked or frozen).
+        # thumbs up action: stop the masking and filtering by dropping the rectangle
+        thumbs_up = False
+        if self.locked:
+            thumbs_up = self.confirm_thumbs_up(prediction, hands)
+            if thumbs_up:
+                self.idle_state()
+
+        # no thumbs down while the rectangle is still locking, the hands get read as thumbs down
+        thumbs_down = False
+        if self.hold_count > 0 and not self.locked:
+            self.thumbs_down_count = 0
+        else:
+            thumbs_down = self.confirm_thumbs_down(prediction, hands)
+        namaste_pose = self.is_namaste_pose(hands)
         namaste = self.confirm_namaste(namaste_pose)
+
+        # namaste action: lock a quadrelateral between the hands
+        if namaste and not self.locked:
+            self.locked = True
+            self.mode = "namaste"
+
         numeric = self.is_numeric(prediction)
         okay, okay_draw_btwn = self.confirm_okay(prediction, frame_shape)
 
@@ -224,6 +265,8 @@ class FrameGestureDetector:
             self.hold_count = 0
         elif not self.locked:
             self.locked = self.confirm_rectangle(prediction, frame_shape)
+            if self.locked:
+                self.mode = "rectangle"
         elif not self.frozen:
             pinch = self.confirm_pinch(prediction, frame_shape)
             if pinch:
@@ -245,7 +288,6 @@ class FrameGestureDetector:
 
         # once locked, follow the anchors whenever both hands are visible;
         # if a hand drops out, keep the last rectangle
-        hands = _hands_in_pixels(prediction, frame_shape)
         if self.locked and len(hands) >= 2 and not self.frozen and self.pinch_count == 0:
             self._update_rect(hands[0],hands[1])
 
@@ -263,10 +305,23 @@ class FrameGestureDetector:
             rect = (round(x1), round(y1), round(x2), round(y2))
         else:
             rect = None
-        
-        return FrameGestureResult(state, rect, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name, okay, okay_draw_btwn, self.canvas)
+
+        # namaste corners go out as (x, y) points for the slanted box
+        quad = None
+        if self.locked and self.quad:
+            q = [round(v) for v in self.quad]
+            quad = ((q[0], q[1]), (q[2], q[3]), (q[4], q[5]), (q[6], q[7]))
+
+        return FrameGestureResult(state, rect, quad, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name, okay, okay_draw_btwn, self.canvas)
 
     def _update_rect(self, a, b):
+        if self.mode == "namaste":
+            self.quad = self._smooth(self.quad, _namaste_quad(a, b))
+            # rect is the box around the slanted shape, for anything that still wants x1, y1, x2, y2
+            xs, ys = self.quad[0::2], self.quad[1::2]
+            self.rect = (min(xs), min(ys), max(xs), max(ys))
+            return
+
         web_a = _midpoint(a[THUMB_NEAR_WEB], a[INDEX_NEAR_WEB])
         web_b = _midpoint(b[THUMB_NEAR_WEB], b[INDEX_NEAR_WEB])
 
@@ -276,19 +331,14 @@ class FrameGestureDetector:
         right = max(web_a[0], web_b[0])
         top = min(web_a[1], web_b[1])
         bottom = max(web_a[1], web_b[1])
+        self.rect = self._smooth(self.rect, (left, top, right, bottom))
 
-        if self.rect is None or self.smoothing <= 0:
-            self.rect = (left, top, right, bottom)
-            return
-        
+    def _smooth(self, old, new):
+        # Move each value from old toward new, and then the smoothing will stop jitter
+        if old is None or self.smoothing <= 0:
+            return new
         s = self.smoothing
-        old_left, old_top, old_right, old_bottom = self.rect
-        self.rect = (
-            s * old_left + (1 - s) * left,
-            s * old_top + (1 - s) * top,
-            s * old_right + (1 - s) * right,
-            s * old_bottom + (1 - s) * bottom,
-        )
+        return tuple(s * o + (1 - s) * n for o, n in zip(old, new))
 
 def _hands_in_pixels(prediction, frame_shape):
     """Return every detected hand as a list of (x, y) pixel points."""
@@ -306,6 +356,31 @@ def _has_gesture(prediction, name):
         if gestures and gestures[0].category_name == name:
             return True
     return False
+
+def _mean_gap(a, b, indices):
+    """Average distance between the same landmarks on hands a and b."""
+    return sum(math.dist(a[i], b[i]) for i in indices) / len(indices)
+
+def _has_thumb_gesture(prediction, hands, name):
+    # True if any visible hand is "Thumb_Up" / "Thumb_Down" with its index finger curled.
+    for gestures, hand in zip(prediction.gestures, hands):
+        # index sticking out means its an L shape, not a real thumbs up/down
+        if gestures and gestures[0].category_name == name and not _index_extended(hand):
+            return True
+    return False
+
+def _index_extended(hand):
+    # True if the index finger is sticking out 
+    return math.dist(hand[WRIST], hand[INDEX_TIP]) > math.dist(hand[WRIST], hand[INDEX_MIDDLE_JOINT])
+
+def _namaste_quad(a, b):
+    # Slanted box with a side along each hand, wrist to middle fingertip, as flat (x, y) * 4 corners.
+    # sort left to right so the corners don't cross if mediapipe swaps the hand order
+    if a[WRIST][0] + a[MIDDLE_TIP][0] <= b[WRIST][0] + b[MIDDLE_TIP][0]:
+        left, right = a, b
+    else:
+        left, right = b, a
+    return (*left[MIDDLE_TIP], *right[MIDDLE_TIP], *right[WRIST], *left[WRIST])
 
 def _midpoint(p, q):
     return ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)

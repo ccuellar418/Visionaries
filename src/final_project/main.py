@@ -12,7 +12,7 @@ from models import create_gesture_recognizer
 def main():
     parser = argparse.ArgumentParser(description="use selected model for gesture recognition")
     parser.add_argument(
-        "--model", choices=("mediapipe", "hagrid_tree", "hagrid_knn"),
+        "--model", choices=("mediapipe", "hagrid_tree", "hagrid_knn", "hagrid_yolo"),
         default="mediapipe", help="Gesture model to use (default: mediapipe)",
     )
     args = parser.parse_args()
