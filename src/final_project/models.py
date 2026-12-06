@@ -6,15 +6,19 @@ from pathlib import Path
 # max number of hands to detect
 MAX_NUM_HANDS = 2
 # min detection/tracking confidence
-MIN_CONFIDENCE = 0.5
+MIN_CONFIDENCE = 0.35
 # mediapipe task file location
 MODEL_PATH = str(Path(__file__).resolve().parents[2] / "models" / "gesture_recognizer.task")
 
 def create_gesture_recognizer(model_name="mediapipe"):
-    if model_name in ("hagrid_tree", "hagrid_knn"):
+    if model_name in ("hagrid_tree", "hagrid_knn", "hagrid_yolo"):
         from hagrid_recognizer import HagridGestureRecognizer
+        gesture_confidence = 0.5 if model_name == "hagrid_yolo" else 0.7
         return HagridGestureRecognizer(
-            model_name, num_hands=MAX_NUM_HANDS, hand_confidence=MIN_CONFIDENCE
+            model_name,
+            num_hands=MAX_NUM_HANDS,
+            hand_confidence=MIN_CONFIDENCE,
+            gesture_confidence=gesture_confidence,
         )
     #default to mediapipe
     else:

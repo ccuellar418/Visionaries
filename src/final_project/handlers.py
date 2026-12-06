@@ -25,6 +25,7 @@ def handle_mediapipe_predictions(frame, predictions):
     for i, landmarks in enumerate(predictions.hand_landmarks):
         points = draw_hand(frame, landmarks)
         # label each hand with its handedness (i.e., left/right) and highest-rated gesture prediction
+        # TODO: this still displays handedness even if you throw up a namaste while hagrid_yolo is selected.
         handedness = predictions.handedness[i][0].category_name
         label = handedness
         if predictions.gestures and predictions.gestures[i]:
@@ -34,3 +35,12 @@ def handle_mediapipe_predictions(frame, predictions):
         x = min(p[0] for p in points)
         y = min(p[1] for p in points) - 10
         cv2.putText(frame, label, (x, max(y, 20)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+
+    # draw any gestures detected without matching hand landmarks (e.g., clasped two-hand gestures)
+    num_hands = len(predictions.hand_landmarks)
+    if predictions.gestures and len(predictions.gestures) > num_hands:
+        for offset, hand_gestures in enumerate(predictions.gestures[num_hands:]):
+            if hand_gestures:
+                gesture = hand_gestures[0]
+                label = f"{gesture.category_name} ({gesture.score:.2f})"
+                cv2.putText(frame, label, (10, 110 + offset * 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)

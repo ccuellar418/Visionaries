@@ -1,7 +1,8 @@
 import cv2
 import filters
+import numpy as np
 
-from editing import apply_filter, rectangle_mask
+from editing import apply_filter, polygon_mask, rectangle_mask
 
 # default filter to use
 current_filter = filters.vignette
@@ -31,15 +32,12 @@ def run_actions(frame, gesture_result):
         elif gesture == "palm":
             current_filter = filters.inferno
 
-    # run the thumbs up / thumbs down actions while the gesture is held
-    if gesture_result.thumbs_up:
-        frame = thumbs_up_action(frame)
-    elif gesture_result.thumbs_down:
+    # thumbs up's action (stopping the filter) happens in FrameGestureDetector,
+    # since it owns the rectangle; once it's dropped, nothing above draws.
+    # run the thumbs down action while the gesture is held
+    if gesture_result.thumbs_down:
         frame = thumbs_down_action(frame)
 
-    # run the namaste action while the namaste is held
-    if gesture_result.namaste:
-        frame = namaste_action(frame)
     return frame
 
 
@@ -47,13 +45,20 @@ def filter_rectangle(frame, gesture_result):
     # Apply the filter inside the rectangle once it's locked.
     if gesture_result.rect is None:
         return frame
-    mask = rectangle_mask(frame, *gesture_result.rect)
+    # namaste box is slanted, so mask the 4 corners instead of the rectangle
+    if gesture_result.quad:
+        mask = polygon_mask(frame, gesture_result.quad)
+    else:
+        mask = rectangle_mask(frame, *gesture_result.rect)
     return apply_filter(frame, mask, current_filter)
 
 
 def draw_rectangle(frame, gesture_result):
     # Draw the rectangle outline once it's locked.
     if gesture_result.rect is None:
+        return frame
+    if gesture_result.quad:
+        cv2.polylines(frame, [np.array(gesture_result.quad, dtype=np.int32)], True, (0, 255, 0), 5)
         return frame
     x1, y1, x2, y2 = gesture_result.rect
     cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 5)
@@ -70,24 +75,10 @@ def draw_state_label(frame, gesture_result):
     return frame
 
 
-#TODO: make these actually an action
-# proposed action: stop mask + filtering
-def thumbs_up_action(frame):
-    # idea: same concept as for thumbs_down
-    cv2.putText(frame, "THUMBS UP", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
-    return frame
-
-
 #TODO: make thse acutally an aciton
 # proposed action: clear screen/erase drawings
 def thumbs_down_action(frame):
     # idea (u dont have to do this i just thought of it) -- have anything that draws on the screen set a global 
         # var that u can check to see if there's anything drawn on the screen that can be erased
     cv2.putText(frame, "THUMBS DOWN", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
-    return frame
-
-
-#TODO: make this actually an action
-def namaste_action(frame):
-    cv2.putText(frame, "NAMASTE", (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
     return frame

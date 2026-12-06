@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 
 #function to apply rectangular mask using coordinate of top corner of rectangle and bottom corner
@@ -16,6 +17,13 @@ def rectangle_mask(frame, x, y, x2, y2):
 
     mask = np.zeros((h, w), dtype=np.uint8)
     mask[y1:y2, x1:x2] = 255
+    return mask
+
+#function to apply a mask in any 4 sided shape, used for the slanted namaste box
+def polygon_mask(frame, points):
+    h, w = frame.shape[:2]
+    mask = np.zeros((h, w), dtype=np.uint8)
+    cv2.fillPoly(mask, [np.array(points, dtype=np.int32)], 255)
     return mask
 
 #apply filter to frame within mask using any filter function
