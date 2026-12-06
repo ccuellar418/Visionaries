@@ -36,7 +36,7 @@ def run_actions(frame, gesture_result):
     # since it owns the rectangle; once it's dropped, nothing above draws.
     # run the thumbs down action while the gesture is held
     if gesture_result.thumbs_down:
-        frame = thumbs_down_action(frame)
+        frame = thumbs_down_action(frame, gesture_result)
 
 
     # runs if 'ok' has been held for 15 frames
