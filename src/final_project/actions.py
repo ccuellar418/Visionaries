@@ -21,15 +21,16 @@ def run_actions(frame, gesture_result):
     # change filter depending on finger
     if gesture_result.numeric and gesture_result.state == "frozen":
         gesture = gesture_result.numeric_gesture_name
-        if gesture == "one":
+        # see NUMERIC_GESTURES in gesture_detection.py for what each label looks like
+        if gesture in ["one", "mute"]:
             current_filter = filters.vignette
         elif gesture in ["two_up", "peace"]:
             current_filter = filters.thermal
-        elif gesture == "three":
+        elif gesture in ["three", "three2"]:
             current_filter = filters.chrome
         elif gesture == "four":
             current_filter = filters.pixelate
-        elif gesture == "palm":
+        elif gesture in ["palm", "stop"]:
             current_filter = filters.inferno
 
     # thumbs up's action (stopping the filter) happens in FrameGestureDetector,

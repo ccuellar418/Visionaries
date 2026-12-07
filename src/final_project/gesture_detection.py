@@ -19,7 +19,8 @@ NAMASTE_ALIGN_POINTS = (WRIST, 4, 8, 12, 16)
 # once a namaste is on, its thresholds loosen by this much so it doesn't flicker off
 NAMASTE_RELEASE_SCALE = 1.4
 # numeric hand gestures (1, 2, 3, 4, 5)
-NUMERIC_GESTURES = ["one", "two_up", "peace", "three", "four", "palm"]
+# hagrid has a couple of labels for the same number of finger up
+NUMERIC_GESTURES = ["one", "mute", "two_up", "peace", "three", "three2", "four", "palm", "stop"]
 
 @dataclass
 class FrameGestureResult:
@@ -35,7 +36,7 @@ class FrameGestureResult:
     thumbs_down: bool = False
     # True while a namaste (palms pressed together) is being held
     namaste: bool = False
-    # True if one, peace (two), three, four, or palm (five) is being held
+    # True if a 1-5 finger gesture (this is the NUMERIC_GESTURES) is present
     numeric: bool = False
     # numeric gesture name
     numeric_gesture_name: str = "one"
