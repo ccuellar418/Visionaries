@@ -31,6 +31,10 @@ NUMERIC_GESTURES = {
     "palm": 5,
     "stop": 5,
 }
+# how far (in palm widths) the tip of the thumb has to be from the pinky knuckle to count as "sticking out"
+THUMB_OUT_SCALE = 1.3
+# palm width has to be at least this much of the wrist-to-index-knuckle length to count as facing the cam
+PALM_FACING_SCALE = 0.4
 
 @dataclass
 class FrameGestureResult:
@@ -208,11 +212,16 @@ class FrameGestureDetector:
         # returns the number (1-5) the first numeric hand is holding up, None if there isn't one
         for gestures, hand in zip(prediction.gestures, hands):
             if gestures and gestures[0].category_name in NUMERIC_GESTURES:
-                number = NUMERIC_GESTURES[gestures[0].category_name]
-                # the model calls a 4 "stop" a lot since the only difference is the thumb,
-                # so a 5 with its thumb folded across the palm is really a 4
+                label = gestures[0].category_name
+                number = NUMERIC_GESTURES[label]
+                if not _palm_facing(hand):
+                    return number
                 if number == 5 and _thumb_tucked(hand):
-                    return 4
+                    return 4 #this is because it keeps thinking its stop but its not
+                if number == 2 and _thumb_out(hand):
+                    return 3 # it keeps registering thumb finger middle as peace, when its not
+                if label == "three2" and _thumb_tucked(hand):
+                    return 2 # same as above but vise versa
                 return number
         return None
 
@@ -407,10 +416,24 @@ def _index_extended(hand):
     # True if the index finger is sticking out
     return math.dist(hand[WRIST], hand[INDEX_TIP]) > math.dist(hand[WRIST], hand[INDEX_MIDDLE_JOINT])
 
+def _palm_facing(hand):
+    # True if the palm is facing the camera, the knuckles are spread out across the hand
+    # instead of stacked up in a line like when it's turned sideways
+    palm_width = math.dist(hand[INDEX_NEAR_WEB], hand[PINKY_JOINTS[0]])
+    return palm_width > math.dist(hand[WRIST], hand[INDEX_NEAR_WEB]) * PALM_FACING_SCALE
+
 def _thumb_tucked(hand):
     # True if the thumb is folded across the palm instead of sticking out.
     pinky_knuckle = hand[PINKY_JOINTS[0]]
     return math.dist(hand[THUMB_TIP], pinky_knuckle) < math.dist(hand[INDEX_NEAR_WEB], pinky_knuckle)
+
+def _thumb_out(hand):
+    # True if the thumb is clearly sticking out to the side (like in three2).
+    # stricter than just "not tucked", a peace sign with the thumb resting loose by the palm
+    # shouldn't count, so the tip has to be THUMB_OUT_SCALE palm widths from the pinky knuckle
+    pinky_knuckle = hand[PINKY_JOINTS[0]]
+    palm_width = math.dist(hand[INDEX_NEAR_WEB], pinky_knuckle)
+    return math.dist(hand[THUMB_TIP], pinky_knuckle) > palm_width * THUMB_OUT_SCALE
 
 def _namaste_quad(a, b):
     # Slanted box with a side along each hand, wrist to middle fingertip, as flat (x, y) * 4 corners.
