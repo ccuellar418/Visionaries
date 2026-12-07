@@ -18,9 +18,19 @@ PINKY_JOINTS = (17, 18, 19, 20)
 NAMASTE_ALIGN_POINTS = (WRIST, 4, 8, 12, 16)
 # once a namaste is on, its thresholds loosen by this much so it doesn't flicker off
 NAMASTE_RELEASE_SCALE = 1.4
-# numeric hand gestures (1, 2, 3, 4, 5)
+# numeric hand gestures (1, 2, 3, 4, 5) paired with the associated hagrid labels
 # hagrid has a couple of labels for the same number of finger up
-NUMERIC_GESTURES = ["one", "mute", "two_up", "peace", "three", "three2", "four", "palm", "stop"]
+NUMERIC_GESTURES = {
+    "one": 1,
+    "mute": 1,
+    "two_up": 2,
+    "peace": 2,
+    "three": 3,
+    "three2": 3,
+    "four": 4,
+    "palm": 5,
+    "stop": 5,
+}
 
 @dataclass
 class FrameGestureResult:
@@ -38,8 +48,8 @@ class FrameGestureResult:
     namaste: bool = False
     # True if a 1-5 finger gesture (this is the NUMERIC_GESTURES) is present
     numeric: bool = False
-    # numeric gesture name
-    numeric_gesture_name: str = "one"
+    # finger count (1-5) for filter changing
+    number: int = 0
     # true while fingers are in the 'okay' gesture
     okay: bool = False
     # point to draw from while 'okay' gesture is true
@@ -59,6 +69,7 @@ class FrameGestureDetector:
         release_frames=3,  # bad frames in a row before a held namaste turns off
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
         numeric_frames=60, # frames a numeric gesture must be present before changing filter
+        numeric_vote_frames=15, # need the 15 frames for it to lock on the number you are holding up
         okay_frames=3,
         okay_px=60
     ):
@@ -80,7 +91,9 @@ class FrameGestureDetector:
         self.okay_count = 0
         self.okay_point = None
         self.okay_prev = None
-        self.last_numeric_gesture = ""
+        self.numeric_vote_frames = numeric_vote_frames
+        self.numeric_votes = []
+        self.last_numeric = None
         self.canvas = None
         self.okay_px = okay_px
 
@@ -197,11 +210,33 @@ class FrameGestureDetector:
             if _has_gesture(prediction, gesture):
                 return gesture
 
-    def confirm_numeric(self, numeric_pose):
-        if numeric_pose:
+    def vote_numeric(self, prediction):
+        self.numeric_votes.append(NUMERIC_GESTURES.get(self.get_numeric_gesture(prediction)))
+        # only keep the last numeric_vote_frames votes, drop the oldest one off the front
+        if len(self.numeric_votes) > self.numeric_vote_frames:
+            self.numeric_votes.pop(0)
+
+        # count how many times each number got voted for
+        counts = {}
+        for vote in self.numeric_votes:
+            counts[vote] = counts.get(vote, 0) + 1
+
+        # the number with the most votes, and how many it got
+        number = max(counts, key=counts.get)
+        votes = counts[number]
+        # has to win more than half the frames, otherwise nobody wins. this is the vote
+        if number is None or votes <= len(self.numeric_votes) // 2:
+            return None
+        return number
+
+    def confirm_numeric(self, number):
+        # the same number has to win the vote for num of frames in a row before it changes the filter.
+        # resets whenever the number changes or goes away
+        if number is not None and number == self.last_numeric:
             self.numeric_count += 1
         else:
             self.numeric_count = 0
+            self.last_numeric = number
         return self.numeric_count >= self.numeric_frames
 
     def confirm_okay(self, prediction, frame_shape):
@@ -258,7 +293,10 @@ class FrameGestureDetector:
         numeric = self.is_numeric(prediction)
         okay, okay_draw_btwn = self.confirm_okay(prediction, frame_shape)
 
-        numeric_gesture_name = ""
+        # finger count, only set once the vote winner has been held long enough to change the filter, 0 until then
+        number = 0
+        if self.confirm_numeric(self.vote_numeric(prediction)):
+            number = self.last_numeric
 
         if namaste_pose:
             # hands pressed together 
@@ -271,20 +309,6 @@ class FrameGestureDetector:
             pinch = self.confirm_pinch(prediction, frame_shape)
             if pinch:
                 self.frozen = True
-
-        # if gesture is numeric
-        if numeric:
-            # get the gesture's name
-            gesture = self.get_numeric_gesture(prediction)
-            # if it's the same as the last numeric gesture
-            if gesture == self.last_numeric_gesture:
-               # and this gesture has been held for the minimum number of frames
-               if self.confirm_numeric(numeric):
-                    # set the gesture's name
-                    numeric_gesture_name = self.get_numeric_gesture(prediction)
-            # otherwise, update last numeric gesture
-            else:
-                self.last_numeric_gesture = gesture
 
         # once locked, follow the anchors whenever both hands are visible;
         # if a hand drops out, keep the last rectangle
@@ -312,7 +336,7 @@ class FrameGestureDetector:
             q = [round(v) for v in self.quad]
             quad = ((q[0], q[1]), (q[2], q[3]), (q[4], q[5]), (q[6], q[7]))
 
-        return FrameGestureResult(state, rect, quad, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name, okay, okay_draw_btwn, self.canvas)
+        return FrameGestureResult(state, rect, quad, pinch, thumbs_up, thumbs_down, namaste, numeric, number, okay, okay_draw_btwn, self.canvas)
 
     def _update_rect(self, a, b):
         if self.mode == "namaste":

@@ -20,18 +20,18 @@ def run_actions(frame, gesture_result):
 
     # change filter depending on finger
     # Disable filter changes when drawing. it was happening and it shouldnt
-    if gesture_result.numeric and gesture_result.state == "frozen" and not gesture_result.okay:
-        gesture = gesture_result.numeric_gesture_name
-        # see NUMERIC_GESTURES in gesture_detection.py for what each label looks like
-        if gesture in ["one", "mute"]:
+    if gesture_result.number and gesture_result.state == "frozen" and not gesture_result.okay:
+        # number is the finger count, see NUMERIC_GESTURES in gesture_detection.py for which labels count as what
+        number = gesture_result.number
+        if number == 1:
             current_filter = filters.vignette
-        elif gesture in ["two_up", "peace"]:
+        elif number == 2:
             current_filter = filters.thermal
-        elif gesture in ["three", "three2"]:
+        elif number == 3:
             current_filter = filters.chrome
-        elif gesture == "four":
+        elif number == 4:
             current_filter = filters.pixelate
-        elif gesture in ["palm", "stop"]:
+        elif number == 5:
             current_filter = filters.inferno
 
     # thumbs up's action (stopping the filter) happens in FrameGestureDetector,
