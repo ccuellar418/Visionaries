@@ -68,8 +68,8 @@ class FrameGestureDetector:
         align_px=70,       # max avg distance, in pixels, between the other matching namaste points
         release_frames=3,  # bad frames in a row before a held namaste turns off
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
-        numeric_frames=60, # frames a numeric gesture must be present before changing filter
-        numeric_vote_frames=15, # need the 15 frames for it to lock on the number you are holding up
+        numeric_frames=7,  # frames a numeric gesture must be present before changing filter
+        numeric_vote_frames=5, # need the 5 frames for it to lock on the number you are holding up
         okay_frames=3,
         okay_px=60
     ):
@@ -221,19 +221,20 @@ class FrameGestureDetector:
         for vote in self.numeric_votes:
             counts[vote] = counts.get(vote, 0) + 1
 
-        # the number with the most votes, and how many it got
-        number = max(counts, key=counts.get)
-        votes = counts[number]
-        # has to win more than half the frames, otherwise nobody wins. this is the vote
-        if number is None or votes <= len(self.numeric_votes) // 2:
+        # no number in most of the frames means your hand isn't holding one up
+        if counts.get(None, 0) > len(self.numeric_votes) // 2:
             return None
-        return number
+        counts.pop(None, None)
+        # otherwise the number with the most votes wins, it doesn't need more than half
+        return max(counts, key=counts.get)
 
     def confirm_numeric(self, number):
-        # the same number has to win the vote for num of frames in a row before it changes the filter.
-        # resets whenever the number changes or goes away
-        if number is not None and number == self.last_numeric:
-            self.numeric_count += 1
+        # the same number has to win the vote for num of frames before it changes the filter.
+        # resets whenever a different number wins, a frame with no number just takes 1 off the count
+        if number is None:
+            self.numeric_count = max(self.numeric_count - 1, 0)
+        elif number == self.last_numeric:
+            self.numeric_count = min(self.numeric_count + 1, self.numeric_frames)
         else:
             self.numeric_count = 0
             self.last_numeric = number
