@@ -19,7 +19,8 @@ def run_actions(frame, gesture_result):
     draw_state_label(frame, gesture_result)
 
     # change filter depending on finger
-    if gesture_result.numeric and gesture_result.state == "frozen":
+    # Disable filter changes when drawing. it was happening and it shouldnt
+    if gesture_result.numeric and gesture_result.state == "frozen" and not gesture_result.okay:
         gesture = gesture_result.numeric_gesture_name
         # see NUMERIC_GESTURES in gesture_detection.py for what each label looks like
         if gesture in ["one", "mute"]:
