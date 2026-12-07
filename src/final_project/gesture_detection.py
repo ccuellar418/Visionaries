@@ -95,6 +95,7 @@ class FrameGestureDetector:
         self.okay_count = 0
         self.okay_point = None
         self.okay_prev = None
+        self.okay_blocked = False
         self.numeric_vote_frames = numeric_vote_frames
         self.numeric_votes = []
         self.last_numeric = None
@@ -311,6 +312,16 @@ class FrameGestureDetector:
 
         numeric = self.is_numeric(prediction)
         okay, okay_draw_btwn = self.confirm_okay(prediction, frame_shape)
+
+        # box is locked and waiting on the freeze pinch, so we dont allow drawing
+        # cause this kept happening when we would lock the filter in namaste
+        
+        if self.locked and not self.frozen:
+            self.okay_blocked = True
+        elif self.okay_count == 0:
+            self.okay_blocked = False
+        if self.okay_blocked:
+            okay = False
 
         # finger count, only set once the vote winner has been held long enough to change the filter, 0 until then
         number = 0
