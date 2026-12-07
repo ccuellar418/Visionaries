@@ -14,8 +14,12 @@ def run_actions(frame, gesture_result):
     # Call once per frame with the FrameGestureResult from FrameGestureDetector.update().
     # Returns the edited frame.
 
-    frame = filter_rectangle(frame, gesture_result)
-    draw_rectangle(frame, gesture_result)
+    # namaste box is slanted so it gets its own action, otherwise it's the two-handed rectangle
+    if gesture_result.quad:
+        frame = namaste_action(frame, gesture_result)
+    else:
+        frame = filter_rectangle(frame, gesture_result)
+        draw_rectangle(frame, gesture_result)
     draw_state_label(frame, gesture_result)
 
     # change filter depending on finger
@@ -54,20 +58,13 @@ def filter_rectangle(frame, gesture_result):
     # Apply the filter inside the rectangle once it's locked.
     if gesture_result.rect is None:
         return frame
-    # namaste box is slanted, so mask the 4 corners instead of the rectangle
-    if gesture_result.quad:
-        mask = polygon_mask(frame, gesture_result.quad)
-    else:
-        mask = rectangle_mask(frame, *gesture_result.rect)
+    mask = rectangle_mask(frame, *gesture_result.rect)
     return apply_filter(frame, mask, current_filter)
 
 
 def draw_rectangle(frame, gesture_result):
     # Draw the rectangle outline once it's locked.
     if gesture_result.rect is None:
-        return frame
-    if gesture_result.quad:
-        cv2.polylines(frame, [np.array(gesture_result.quad, dtype=np.int32)], True, (0, 255, 0), 5)
         return frame
     x1, y1, x2, y2 = gesture_result.rect
     cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 5)
@@ -91,9 +88,12 @@ def thumbs_down_action(frame, gesture_result):
     return frame
 
 
-# not called anywhere anymore, namaste's action is the slanted box 
-def namaste_action(frame):
-    cv2.putText(frame, "NAMASTE", (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
+# namaste action: filter inside the slanted box between your hands and draw its outline.
+def namaste_action(frame, gesture_result):
+    # namaste box is slanted, so mask the 4 corners instead of a rectangle
+    mask = polygon_mask(frame, gesture_result.quad)
+    frame = apply_filter(frame, mask, current_filter)
+    cv2.polylines(frame, [np.array(gesture_result.quad, dtype=np.int32)], True, (0, 255, 0), 5)
     return frame
 
 def okay_action(frame, gesture_result):
