@@ -262,7 +262,10 @@ class FrameGestureDetector:
             self.okay_point = None
             self.okay_prev = None
 
-        return self.okay_count >= self.okay_frames, [self.okay_prev, self.okay_point]
+        # only turn drawing on if there's a point to draw from
+        # makes sure the coords on the screen dont say just None, None. needs coords
+        okay = self.okay_count >= self.okay_frames and self.okay_point is not None
+        return okay, [self.okay_prev, self.okay_point]
 
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
