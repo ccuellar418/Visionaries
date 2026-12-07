@@ -12,6 +12,30 @@ YOLO_MODEL_PATH = MODEL_DIR / "hagrid_yolo.pt"
 # reformat hagrid labels to match mediapipe
 # only the thumbs get renamed, every other hagrid label is chilling as is
 GESTURE_NAMES = {"like": "Thumb_Up", "dislike": "Thumb_Down"}
+TWO_FINGER_LABELS = {"peace", "two_up", "peace_inverted", "two_up_inverted"}
+NUMERIC_LABEL_GROUPS = {
+    "one": "one", "mute": "one",
+    **{label: "two_up" for label in TWO_FINGER_LABELS},
+    "three": "three", "three2": "three",
+    "palm": "palm", "stop": "palm", "stop_inverted": "palm",
+}
+
+
+def _group_gesture_probabilities(classes, probabilities):
+    # Combine equivalent numeric poses before choosing a winner or applying confidence.
+    grouped = {}
+    original = {}
+    for label, probability in zip(classes, probabilities):
+        label = str(label)
+        original[label] = float(probability)
+        group = NUMERIC_LABEL_GROUPS.get(label, label)
+        grouped[group] = grouped.get(group, 0.0) + float(probability)
+    label = max(grouped, key=grouped.get)
+    score = grouped[label]
+    # Keep the strongest three-finger variant for the detector's three2 thumb correction.
+    if label == "three" and original.get("three2", 0.0) > original.get("three", 0.0):
+        label = "three2"
+    return label, score
 
 #how media pipe represents gestures
 """
@@ -102,9 +126,7 @@ class HagridGestureRecognizer:
         features = pd.DataFrame(rows, columns=self.model.feature_names_in_)
         gestures = []
         for probabilities in self.model.predict_proba(features):
-            best = probabilities.argmax()
-            label = str(self.model.classes_[best])
-            score = float(probabilities[best])
+            label, score = _group_gesture_probabilities(self.model.classes_, probabilities)
 
             if score < self.gesture_confidence or label == "no_gesture":
                 gestures.append([])
