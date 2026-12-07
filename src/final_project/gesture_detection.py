@@ -54,10 +54,12 @@ class FrameGestureResult:
     numeric: bool = False
     # finger count (1-5) for filter changing
     number: int = 0
-    # true while fingers are in the 'okay' gesture
+    # True while drawing: the okay sign has been held for 3 frames
+    # and there's an actual real point to draw at
     okay: bool = False
-    # point to draw from while 'okay' gesture is true
+    # (previous point, current point) is the tuple and the line gets drawn between them
     okay_draw_btwn: tuple | None = None
+    # the drawing as the same size as the frame. lines get added while drawing and stay until a thumbs down
     canvas: ndarray | None = None
 
 #This is used for gesture detection
@@ -74,8 +76,8 @@ class FrameGestureDetector:
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
         numeric_frames=7,  # frames a numeric gesture must be present before changing filter
         numeric_vote_frames=5, # need the 5 frames for it to lock on the number you are holding up
-        okay_frames=3,
-        okay_px=60
+        okay_frames=3,     # num of frames an okay sign must be held before drawing starts
+        okay_px=60         # max thumb-to-index tip distance for the okay sign to have a point to draw from
     ):
         self.touch_px = touch_px
         self.pinch_px = pinch_px
@@ -121,7 +123,7 @@ class FrameGestureDetector:
         have been held for lock_frames consecutive frames.
         """
         hands = _hands_in_pixels(prediction, frame_shape)
-        if len(hands) < 2: #need 2 hands to make arectangle
+        if len(hands) < 2: # need 2 hands to make a rectangle
             self.hold_count = 0
             return False
 
@@ -177,7 +179,7 @@ class FrameGestureDetector:
         return self.thumbs_down_count >= self.thumb_frames
 
     def is_namaste_pose(self, hands):
-        # True if this frame looks like naaste (like a clap)
+        # True if this frame looks like namaste (like a clap)
         if len(hands) < 2:
             return False
         a, b = hands[0], hands[1]
@@ -206,7 +208,7 @@ class FrameGestureDetector:
         return self.namaste_active
 
     def is_numeric(self, prediction):
-        # returns True if a numeric gesture was 
+        # returns True if any hand is holding up a numeric gesture this frame
         return any(_has_gesture(prediction, gesture) for gesture in NUMERIC_GESTURES)
 
     def get_number(self, prediction, hands):
@@ -305,7 +307,7 @@ class FrameGestureDetector:
         namaste_pose = self.is_namaste_pose(hands)
         namaste = self.confirm_namaste(namaste_pose)
 
-        # namaste action: lock a quadrelateral between the hands
+        # namaste action: lock a quadrilateral between the hands
         if namaste and not self.locked:
             self.locked = True
             self.mode = "namaste"

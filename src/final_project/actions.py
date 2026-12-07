@@ -41,7 +41,7 @@ def run_actions(frame, gesture_result):
         frame = thumbs_down_action(frame, gesture_result)
 
 
-    # runs if 'ok' has been held for 15 frames
+    # draw while the okay sign is held for the 3 frames
     if gesture_result.okay:
         okay_action(frame, gesture_result)
     if gesture_result.canvas is not None:
@@ -84,17 +84,14 @@ def draw_state_label(frame, gesture_result):
     return frame
 
 
-#TODO: make thse acutally an aciton
-# proposed action: clear screen/erase drawings
+# thumbs down action: erase everything drawn on the screen
 def thumbs_down_action(frame, gesture_result):
-    # idea (u dont have to do this i just thought of it) -- have anything that draws on the screen set a global 
-        # var that u can check to see if there's anything drawn on the screen that can be erased
     cv2.putText(frame, "THUMBS DOWN", (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 2)
     gesture_result.canvas.fill(0)
     return frame
 
 
-#TODO: make this actually an action
+# not called anywhere anymore, namaste's action is the slanted box 
 def namaste_action(frame):
     cv2.putText(frame, "NAMASTE", (10, 110), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 0, 255), 2)
     return frame
