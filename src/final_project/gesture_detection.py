@@ -204,14 +204,20 @@ class FrameGestureDetector:
         # returns True if a numeric gesture was 
         return any(_has_gesture(prediction, gesture) for gesture in NUMERIC_GESTURES)
 
-    def get_numeric_gesture(self, prediction):
-        # returns the name of the current gesture (if numeric)
-        for gesture in NUMERIC_GESTURES:
-            if _has_gesture(prediction, gesture):
-                return gesture
+    def get_number(self, prediction, hands):
+        # returns the number (1-5) the first numeric hand is holding up, None if there isn't one
+        for gestures, hand in zip(prediction.gestures, hands):
+            if gestures and gestures[0].category_name in NUMERIC_GESTURES:
+                number = NUMERIC_GESTURES[gestures[0].category_name]
+                # the model calls a 4 "stop" a lot since the only difference is the thumb,
+                # so a 5 with its thumb folded across the palm is really a 4
+                if number == 5 and _thumb_tucked(hand):
+                    return 4
+                return number
+        return None
 
-    def vote_numeric(self, prediction):
-        self.numeric_votes.append(NUMERIC_GESTURES.get(self.get_numeric_gesture(prediction)))
+    def vote_numeric(self, prediction, hands):
+        self.numeric_votes.append(self.get_number(prediction, hands))
         # only keep the last numeric_vote_frames votes, drop the oldest one off the front
         if len(self.numeric_votes) > self.numeric_vote_frames:
             self.numeric_votes.pop(0)
@@ -299,7 +305,7 @@ class FrameGestureDetector:
 
         # finger count, only set once the vote winner has been held long enough to change the filter, 0 until then
         number = 0
-        if self.confirm_numeric(self.vote_numeric(prediction)):
+        if self.confirm_numeric(self.vote_numeric(prediction, hands)):
             number = self.last_numeric
 
         if namaste_pose:
@@ -398,8 +404,13 @@ def _has_thumb_gesture(prediction, hands, name):
     return False
 
 def _index_extended(hand):
-    # True if the index finger is sticking out 
+    # True if the index finger is sticking out
     return math.dist(hand[WRIST], hand[INDEX_TIP]) > math.dist(hand[WRIST], hand[INDEX_MIDDLE_JOINT])
+
+def _thumb_tucked(hand):
+    # True if the thumb is folded across the palm instead of sticking out.
+    pinky_knuckle = hand[PINKY_JOINTS[0]]
+    return math.dist(hand[THUMB_TIP], pinky_knuckle) < math.dist(hand[INDEX_NEAR_WEB], pinky_knuckle)
 
 def _namaste_quad(a, b):
     # Slanted box with a side along each hand, wrist to middle fingertip, as flat (x, y) * 4 corners.
