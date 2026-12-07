@@ -18,8 +18,23 @@ PINKY_JOINTS = (17, 18, 19, 20)
 NAMASTE_ALIGN_POINTS = (WRIST, 4, 8, 12, 16)
 # once a namaste is on, its thresholds loosen by this much so it doesn't flicker off
 NAMASTE_RELEASE_SCALE = 1.4
-# numeric hand gestures (1, 2, 3, 4, 5)
-NUMERIC_GESTURES = ["one", "two_up", "peace", "three", "four", "palm"]
+# numeric hand gestures (1, 2, 3, 4, 5) paired with the associated hagrid labels
+# hagrid has a couple of labels for the same number of finger up
+NUMERIC_GESTURES = {
+    "one": 1,
+    "mute": 1,
+    "two_up": 2,
+    "peace": 2,
+    "three": 3,
+    "three2": 3,
+    "four": 4,
+    "palm": 5,
+    "stop": 5,
+}
+# how far (in palm widths) the tip of the thumb has to be from the pinky knuckle to count as "sticking out"
+THUMB_OUT_SCALE = 1.3
+# palm width has to be at least this much of the wrist-to-index-knuckle length to count as facing the cam
+PALM_FACING_SCALE = 0.4
 
 @dataclass
 class FrameGestureResult:
@@ -35,14 +50,16 @@ class FrameGestureResult:
     thumbs_down: bool = False
     # True while a namaste (palms pressed together) is being held
     namaste: bool = False
-    # True if one, peace (two), three, four, or palm (five) is being held
+    # True if a 1-5 finger gesture (this is the NUMERIC_GESTURES) is present
     numeric: bool = False
-    # numeric gesture name
-    numeric_gesture_name: str = "one"
-    # true while fingers are in the 'okay' gesture
+    # finger count (1-5) for filter changing
+    number: int = 0
+    # True while drawing: the okay sign has been held for 3 frames
+    # and there's an actual real point to draw at
     okay: bool = False
-    # point to draw from while 'okay' gesture is true
+    # (previous point, current point) is the tuple and the line gets drawn between them
     okay_draw_btwn: tuple | None = None
+    # the drawing as the same size as the frame. lines get added while drawing and stay until a thumbs down
     canvas: ndarray | None = None
 
 #This is used for gesture detection
@@ -57,9 +74,10 @@ class FrameGestureDetector:
         align_px=70,       # max avg distance, in pixels, between the other matching namaste points
         release_frames=3,  # bad frames in a row before a held namaste turns off
         smoothing=0.5,     # mess w this one# 0 = no smoothing, closer to 1 = smoother but laggier
-        numeric_frames=60, # frames a numeric gesture must be present before changing filter
-        okay_frames=3,
-        okay_px=60
+        numeric_frames=7,  # frames a numeric gesture must be present before changing filter
+        numeric_vote_frames=5, # need the 5 frames for it to lock on the number you are holding up
+        okay_frames=3,     # num of frames an okay sign must be held before drawing starts
+        okay_px=60         # max thumb-to-index tip distance for the okay sign to have a point to draw from
     ):
         self.touch_px = touch_px
         self.pinch_px = pinch_px
@@ -79,7 +97,10 @@ class FrameGestureDetector:
         self.okay_count = 0
         self.okay_point = None
         self.okay_prev = None
-        self.last_numeric_gesture = ""
+        self.okay_blocked = False
+        self.numeric_vote_frames = numeric_vote_frames
+        self.numeric_votes = []
+        self.last_numeric = None
         self.canvas = None
         self.okay_px = okay_px
 
@@ -95,7 +116,6 @@ class FrameGestureDetector:
         self.mode = None  # which gesture made the box, "rectangle" or "namaste", None when there's no box
         self.rect = None
         self.quad = None
-        self.canvas = None
 
     def confirm_rectangle(self, prediction, frame_shape):
         """
@@ -103,7 +123,7 @@ class FrameGestureDetector:
         have been held for lock_frames consecutive frames.
         """
         hands = _hands_in_pixels(prediction, frame_shape)
-        if len(hands) < 2: #need 2 hands to make arectangle
+        if len(hands) < 2: # need 2 hands to make a rectangle
             self.hold_count = 0
             return False
 
@@ -159,7 +179,7 @@ class FrameGestureDetector:
         return self.thumbs_down_count >= self.thumb_frames
 
     def is_namaste_pose(self, hands):
-        # True if this frame looks like naaste (like a clap)
+        # True if this frame looks like namaste (like a clap)
         if len(hands) < 2:
             return False
         a, b = hands[0], hands[1]
@@ -188,20 +208,54 @@ class FrameGestureDetector:
         return self.namaste_active
 
     def is_numeric(self, prediction):
-        # returns True if a numeric gesture was 
+        # returns True if any hand is holding up a numeric gesture this frame
         return any(_has_gesture(prediction, gesture) for gesture in NUMERIC_GESTURES)
 
-    def get_numeric_gesture(self, prediction):
-        # returns the name of the current gesture (if numeric)
-        for gesture in NUMERIC_GESTURES:
-            if _has_gesture(prediction, gesture):
-                return gesture
+    def get_number(self, prediction, hands):
+        # returns the number (1-5) the first numeric hand is holding up, None if there isn't one
+        for gestures, hand in zip(prediction.gestures, hands):
+            if gestures and gestures[0].category_name in NUMERIC_GESTURES:
+                label = gestures[0].category_name
+                number = NUMERIC_GESTURES[label]
+                if not _palm_facing(hand):
+                    return number
+                if number == 5 and _thumb_tucked(hand):
+                    return 4 #this is because it keeps thinking its stop but its not
+                if number == 2 and _thumb_out(hand):
+                    return 3 # it keeps registering thumb finger middle as peace, when its not
+                if label == "three2" and _thumb_tucked(hand):
+                    return 2 # same as above but vise versa
+                return number
+        return None
 
-    def confirm_numeric(self, numeric_pose):
-        if numeric_pose:
-            self.numeric_count += 1
+    def vote_numeric(self, prediction, hands):
+        self.numeric_votes.append(self.get_number(prediction, hands))
+        # only keep the last numeric_vote_frames votes, drop the oldest one off the front
+        if len(self.numeric_votes) > self.numeric_vote_frames:
+            self.numeric_votes.pop(0)
+
+        # count how many times each number got voted for
+        counts = {}
+        for vote in self.numeric_votes:
+            counts[vote] = counts.get(vote, 0) + 1
+
+        # no number in most of the frames means your hand isn't holding one up
+        if counts.get(None, 0) > len(self.numeric_votes) // 2:
+            return None
+        counts.pop(None, None)
+        # otherwise the number with the most votes wins, it doesn't need more than half
+        return max(counts, key=counts.get)
+
+    def confirm_numeric(self, number):
+        # the same number has to win the vote for num of frames before it changes the filter.
+        # resets whenever a different number wins, a frame with no number just takes 1 off the count
+        if number is None:
+            self.numeric_count = max(self.numeric_count - 1, 0)
+        elif number == self.last_numeric:
+            self.numeric_count = min(self.numeric_count + 1, self.numeric_frames)
         else:
             self.numeric_count = 0
+            self.last_numeric = number
         return self.numeric_count >= self.numeric_frames
 
     def confirm_okay(self, prediction, frame_shape):
@@ -226,7 +280,10 @@ class FrameGestureDetector:
             self.okay_point = None
             self.okay_prev = None
 
-        return self.okay_count >= self.okay_frames, [self.okay_prev, self.okay_point]
+        # only turn drawing on if there's a point to draw from
+        # makes sure the coords on the screen dont say just None, None. needs coords
+        okay = self.okay_count >= self.okay_frames and self.okay_point is not None
+        return okay, [self.okay_prev, self.okay_point]
 
     def update(self, prediction, frame_shape):
         """Call once per frame with the MediaPipe result. Returns a FrameGestureResult."""
@@ -250,7 +307,7 @@ class FrameGestureDetector:
         namaste_pose = self.is_namaste_pose(hands)
         namaste = self.confirm_namaste(namaste_pose)
 
-        # namaste action: lock a quadrelateral between the hands
+        # namaste action: lock a quadrilateral between the hands
         if namaste and not self.locked:
             self.locked = True
             self.mode = "namaste"
@@ -258,7 +315,20 @@ class FrameGestureDetector:
         numeric = self.is_numeric(prediction)
         okay, okay_draw_btwn = self.confirm_okay(prediction, frame_shape)
 
-        numeric_gesture_name = ""
+        # box is locked and waiting on the freeze pinch, so we dont allow drawing
+        # cause this kept happening when we would lock the filter in namaste
+        
+        if self.locked and not self.frozen:
+            self.okay_blocked = True
+        elif self.okay_count == 0:
+            self.okay_blocked = False
+        if self.okay_blocked:
+            okay = False
+
+        # finger count, only set once the vote winner has been held long enough to change the filter, 0 until then
+        number = 0
+        if self.confirm_numeric(self.vote_numeric(prediction, hands)):
+            number = self.last_numeric
 
         if namaste_pose:
             # hands pressed together 
@@ -271,20 +341,6 @@ class FrameGestureDetector:
             pinch = self.confirm_pinch(prediction, frame_shape)
             if pinch:
                 self.frozen = True
-
-        # if gesture is numeric
-        if numeric:
-            # get the gesture's name
-            gesture = self.get_numeric_gesture(prediction)
-            # if it's the same as the last numeric gesture
-            if gesture == self.last_numeric_gesture:
-               # and this gesture has been held for the minimum number of frames
-               if self.confirm_numeric(numeric):
-                    # set the gesture's name
-                    numeric_gesture_name = self.get_numeric_gesture(prediction)
-            # otherwise, update last numeric gesture
-            else:
-                self.last_numeric_gesture = gesture
 
         # once locked, follow the anchors whenever both hands are visible;
         # if a hand drops out, keep the last rectangle
@@ -312,7 +368,7 @@ class FrameGestureDetector:
             q = [round(v) for v in self.quad]
             quad = ((q[0], q[1]), (q[2], q[3]), (q[4], q[5]), (q[6], q[7]))
 
-        return FrameGestureResult(state, rect, quad, pinch, thumbs_up, thumbs_down, namaste, numeric, numeric_gesture_name, okay, okay_draw_btwn, self.canvas)
+        return FrameGestureResult(state, rect, quad, pinch, thumbs_up, thumbs_down, namaste, numeric, number, okay, okay_draw_btwn, self.canvas)
 
     def _update_rect(self, a, b):
         if self.mode == "namaste":
@@ -370,8 +426,27 @@ def _has_thumb_gesture(prediction, hands, name):
     return False
 
 def _index_extended(hand):
-    # True if the index finger is sticking out 
+    # True if the index finger is sticking out
     return math.dist(hand[WRIST], hand[INDEX_TIP]) > math.dist(hand[WRIST], hand[INDEX_MIDDLE_JOINT])
+
+def _palm_facing(hand):
+    # True if the palm is facing the camera, the knuckles are spread out across the hand
+    # instead of stacked up in a line like when it's turned sideways
+    palm_width = math.dist(hand[INDEX_NEAR_WEB], hand[PINKY_JOINTS[0]])
+    return palm_width > math.dist(hand[WRIST], hand[INDEX_NEAR_WEB]) * PALM_FACING_SCALE
+
+def _thumb_tucked(hand):
+    # True if the thumb is folded across the palm instead of sticking out.
+    pinky_knuckle = hand[PINKY_JOINTS[0]]
+    return math.dist(hand[THUMB_TIP], pinky_knuckle) < math.dist(hand[INDEX_NEAR_WEB], pinky_knuckle)
+
+def _thumb_out(hand):
+    # True if the thumb is clearly sticking out to the side (like in three2).
+    # stricter than just "not tucked", a peace sign with the thumb resting loose by the palm
+    # shouldn't count, so the tip has to be THUMB_OUT_SCALE palm widths from the pinky knuckle
+    pinky_knuckle = hand[PINKY_JOINTS[0]]
+    palm_width = math.dist(hand[INDEX_NEAR_WEB], pinky_knuckle)
+    return math.dist(hand[THUMB_TIP], pinky_knuckle) > palm_width * THUMB_OUT_SCALE
 
 def _namaste_quad(a, b):
     # Slanted box with a side along each hand, wrist to middle fingertip, as flat (x, y) * 4 corners.

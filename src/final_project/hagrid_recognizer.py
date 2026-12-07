@@ -10,7 +10,8 @@ from mediapipe.tasks.python import vision
 MODEL_DIR = Path(__file__).resolve().parents[2] / "models"
 YOLO_MODEL_PATH = MODEL_DIR / "hagrid_yolo.pt"
 # reformat hagrid labels to match mediapipe
-GESTURE_NAMES = {"like": "Thumb_Up", "dislike": "Thumb_Down"} # TODO?
+# only the thumbs get renamed, every other hagrid label is chilling as is
+GESTURE_NAMES = {"like": "Thumb_Up", "dislike": "Thumb_Down"}
 
 #how media pipe represents gestures
 """

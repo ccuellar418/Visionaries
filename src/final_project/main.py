@@ -53,12 +53,12 @@ def main():
                 prediction = gesture_recognizer.recognize_for_video(mp_image, timestamp_ms)
 
                 # todo/idea -- consider adding a step here to call a function or reference a new file
-                    #  that recognizes extra gestures not built-in to mediapipe so that gesture_detection is more cohesive ?
+                #  that recognizes extra gestures not built-in to mediapipe so that gesture_detection is more cohesive ?
 
-                # detect the two-handed frame gesture, the pinch, and thumbs up/down
+                # detect every gesture: the two-handed rectangle, namaste, pinch (to lock), thumbs up+down, numbers, and okay
                 gesture_result = frame_gesture.update(prediction, frame.shape)
 
-                # run the actions for whatever gestures were detected (filter, rectangle, labels, thumbs)
+                # run the actions for whatever gestures were detected (filter, rectangle, labels, thumbs, drawing)
                 frame = run_actions(frame, gesture_result)
 
                 # draw hand & labels on each frame w/ the predicted results
